@@ -96,36 +96,39 @@ fn reward_modulation_disabled_still_rejects_non_finite_reward() {
     assert_eq!(network_snapshot(&network), before);
 }
 
-#[test]
-fn positive_reward_raises_dopamine_lowers_norepinephrine() {
+/// Applies one default-config scalar step from a 0.5/0.5 baseline and returns
+/// the resulting `(dopamine, norepinephrine)`.
+fn modulators_after_reward(reward: f32) -> (f32, f32) {
     let mut network = small_network();
     network.modulators.dopamine = 0.5;
     network.modulators.norepinephrine = 0.5;
 
     let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
     trainer
-        .train_step(&mut network, &[0.2; 8], 1.0)
+        .train_step(&mut network, &[0.2; 8], reward)
         .expect("train_step");
+    (
+        network.modulators.dopamine,
+        network.modulators.norepinephrine,
+    )
+}
 
-    assert!((network.modulators.dopamine - 0.6).abs() < 1e-5);
-    assert!((network.modulators.norepinephrine - 0.45).abs() < 1e-5);
+#[test]
+fn positive_reward_raises_dopamine_lowers_norepinephrine() {
+    let (dopamine, norepinephrine) = modulators_after_reward(1.0);
+
+    assert!((dopamine - 0.6).abs() < 1e-5);
+    assert!((norepinephrine - 0.45).abs() < 1e-5);
 }
 
 #[test]
 fn negative_reward_raises_norepinephrine_lowers_dopamine() {
-    let mut network = small_network();
-    network.modulators.dopamine = 0.5;
-    network.modulators.norepinephrine = 0.5;
-
-    let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
-    trainer
-        .train_step(&mut network, &[0.2; 8], -1.0)
-        .expect("train_step");
+    let (dopamine, norepinephrine) = modulators_after_reward(-1.0);
 
     // dopamine += reward * 0.1 → 0.5 - 0.1 = 0.4
     // norepinephrine -= reward * 0.2 → 0.5 - (-0.2) = 0.7
-    assert!((network.modulators.dopamine - 0.4).abs() < 1e-5);
-    assert!((network.modulators.norepinephrine - 0.7).abs() < 1e-5);
+    assert!((dopamine - 0.4).abs() < 1e-5);
+    assert!((norepinephrine - 0.7).abs() < 1e-5);
 }
 
 #[test]

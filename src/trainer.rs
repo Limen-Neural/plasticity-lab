@@ -175,12 +175,7 @@ impl PlasticityTrainer {
         network: &mut SpikingNetwork,
         data: &[TrainingExample],
     ) -> Result<TrainingSummary, TrainerError> {
-        Self::replay_batch(
-            network,
-            data,
-            |network, example| self.train_step(network, &example.stimuli, example.reward),
-            &mut NoopObserver,
-        )
+        self.run_session_with_observer(network, data, &mut NoopObserver)
     }
 
     /// Replays a batch using a caller-supplied RNG for every network step.

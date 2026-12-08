@@ -57,6 +57,7 @@ Single Rust crate; part of the Limen-Neural ecosystem.
 ## Architecture
 
 - `src/trainer.rs` — core training loop (`PlasticityTrainer`, `run_session`, seeded `*_with_rng` variants, `run_session_with_observer`)
+  - `src/trainer/{error,admission,session}.rs` — `TrainerError`/`SampleInvariant`, batch preflight, and `TrainingExample`/`TrainingSummary`/`SessionTally`; unit tests live in `src/trainer/tests/`
 - `src/observer.rs` — per-step session observer (`TrainingObserver`, `TrainingStepEvent`)
 - `src/config.rs` — configuration (`TrainingConfig`)
 - `src/bridge.rs` — adapter between `limbic-critic` and `neuromod` types (`critic` feature)

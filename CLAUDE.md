@@ -43,7 +43,7 @@ Source layout (`src/`):
 - `evaluation.rs` — plasticity-frozen `eval_step*` / `run_eval*` orchestration,
   held-out batch admission, and spike-only `EvaluationSummary`; callers own
   split membership and supply modulators, never scalar rewards
-- `trainer.rs` — `PlasticityTrainer`, with three step variants and one batch entry point:
+- `trainer.rs` — `PlasticityTrainer` (errors in `trainer/error.rs`, batch preflight in `trainer/admission.rs`, session types and `SessionTally` in `trainer/session.rs`, unit tests in `trainer/tests/`), with three step variants and one batch entry point:
   - `train_step` — applies scalar-reward → neuromodulator shift, then steps the network
   - `train_step_with_modulators` — steps with explicit `NeuroModulators`, no reward math
   - `train_step_from_critic` (`critic` feature only) — converts a `limbic_critic::ModulatorVector` via `bridge`, then calls `train_step_with_modulators`

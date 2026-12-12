@@ -49,25 +49,16 @@ pub trait TrainingObserver {
 
 /// Zero-sized observer that ignores every event.
 ///
-/// `run_session` does not construct or dispatch events; this type exists so tests
-/// can exercise [`TrainingObserver`] without a runtime callback.
-#[cfg(test)]
+/// `run_session` and `run_session_with_rng` replay through this observer, so
+/// their no-op step hook is statically dispatched and compiles away.
 pub(crate) struct NoopObserver;
 
-#[cfg(test)]
-#[inline(never)]
-pub(crate) fn discard_step_event(
-    _event: TrainingStepEvent<'_>,
-) -> Result<(), core::convert::Infallible> {
-    Ok(())
-}
-
-#[cfg(test)]
 impl TrainingObserver for NoopObserver {
     type Error = core::convert::Infallible;
 
-    fn on_step(&mut self, event: TrainingStepEvent<'_>) -> Result<(), Self::Error> {
-        discard_step_event(event)
+    #[inline]
+    fn on_step(&mut self, _event: TrainingStepEvent<'_>) -> Result<(), Self::Error> {
+        Ok(())
     }
 }
 

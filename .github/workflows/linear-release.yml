@@ -78,7 +78,9 @@ jobs:
           LINEAR_ACCESS_KEY: ${{ secrets.LINEAR_ACCESS_KEY }}
           TAG: ${{ steps.request.outputs.tag }}
           CHECKOUT: ${{ steps.request.outputs.dry_run == 'true' && 'candidate' || '.' }}
-        run: python3 -I .github/scripts/linear_release.py "$CHECKOUT" "$TAG"
+        # Allow sibling imports from the verifier directory, ignoring Python
+        # environment variables and user site packages.
+        run: python3 -EsB .github/scripts/linear_release.py "$CHECKOUT" "$TAG"
 
       - name: Complete the verified Linear release
         if: steps.request.outputs.dry_run == 'false'

@@ -1,7 +1,7 @@
 # Release process
 
-Version 0.3.0 is already published. This checklist qualifies the next
-unpublished release with Neuromod 0.8 and optional Limbic Critic 0.4.
+Version 0.3.0 is already published. This checklist qualifies the unpublished
+0.4.0 candidate with Neuromod 0.8 and optional Limbic Critic 0.4.
 Run it from a clean checkout of the exact commit intended for release.
 
 Capture the release checkout before running any step:
@@ -123,6 +123,32 @@ else
 fi
 ```
 
+Before publishing or tagging, run the read-only **Linear release sync**
+from the reviewed workflow on `main`. Supply the qualified commit explicitly.
+No tag needs to exist yet.
+
+```bash
+gh workflow run linear-release.yml --ref main -f tag="$release_tag" \
+  -f candidate_ref="$qualified_commit" -f dry_run=true
+```
+
+Wait for success and record the run URL. Check the summary for the exact
+`qualified_commit`, pipeline `plasticity-lab`, version `0.4.0`, and
+[Planned release](https://linear.app/rpd-34/pipeline/plasticity-lab/release/plasticity-lab-40583545416f)
+(`ab632a08-00ba-4aed-8926-899ec94a96b7`). Stop on any mismatch, missing
+evidence, or failure. Repeat for any new candidate. A published GitHub Release
+reruns the verifier from `main` against the immutable event SHA. Manual
+completion from `main` requires `dry_run=false`, tag `v0.4.0`, and no candidate
+override. Both paths read the tagged checkout as data only.
+
+Preflight uses the pipeline's `LINEAR_ACCESS_KEY`. That key can only complete
+by version, so completion requires a separate GitHub Actions secret,
+`LINEAR_RELEASE_UPDATE_KEY`, with Linear API permission to update the release
+by ID. Restrict its access to the release team. Without it, completion stops
+before writing. The workflow sets the verified release's stage to Released
+and records the verified SHA. It never falls back to a version lookup. For future
+versions, review and update both the workflow tag and the verifier's target.
+
 Before publishing, return to the original clean checkout and verify that the
 **qualified commit** has not moved locally or on `origin/main`:
 
@@ -148,4 +174,4 @@ then repeat step 5 using the exact newly published `release_version` from
 crates.io in place of the local path. Keep the sibling requirements from the
 qualified candidate. After publication succeeds, record the actual publication
 date in the changelog. Create the GitHub
-Release for the tag and follow the configured Linear release workflow, if present.
+Release for the tag and verify the Linear release sync succeeds.

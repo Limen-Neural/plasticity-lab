@@ -80,16 +80,18 @@ CI-tested platforms: Linux, macOS, and Windows (`ubuntu-latest`, `macos-latest`,
 
 ### 1. Add the dependency
 
-For the published `plasticity-lab 0.3.0` release, use these versions.
+The **0.4.0 release candidate** uses the following versions. Until publication,
+use the local checkout example below.
 
 ```toml
 [dependencies]
-plasticity-lab = "0.3.0"
-neuromod = "0.7.0"
+plasticity-lab = "0.4.0"
+neuromod = "0.8"
 rand = "0.10"
 ```
 
-Version `0.3.0` was published to crates.io on 2026-11-13.
+For the published `plasticity-lab = "0.3.0"` release, use `neuromod = "0.7"`
+and, if needed, `limbic-critic = "0.3"`.
 
 For a consumer using a local checkout of the development branch, use the
 checkout and its matching Neuromod version.
@@ -162,15 +164,16 @@ To pull in `limbic-critic` as an optional dep and enable the critic → neuromod
 | `wasm-js` | no | Forwards to `neuromod/wasm-js`, selecting `getrandom`'s JavaScript entropy backend for browsers and Web Workers |
 
 ```toml
+# Registry examples for 0.4.0 after publication
 # Core only (recommended first step)
-plasticity-lab = "0.3.0"
+plasticity-lab = "0.4.0"
 
 # With the critic bridge
-plasticity-lab = { version = "0.3.0", features = ["critic"] }
-limbic-critic = "0.3.0"
+plasticity-lab = { version = "0.4.0", features = ["critic"] }
+limbic-critic = "0.4"
 
 # In a browser or Web Worker (combine with `critic` when needed)
-plasticity-lab = { version = "0.3.0", features = ["wasm-js"] }
+plasticity-lab = { version = "0.4.0", features = ["wasm-js"] }
 ```
 
 **When to use default:** you already shape rewards and encode inputs yourself (or use plain `f32` stimuli and scalar rewards, as in the getting-started example). This includes any input-encoding needs — `axon-encoder` is a standalone sibling crate you wire in yourself; this crate never depends on it (see [Architecture brief](#architecture-brief)).
@@ -309,9 +312,8 @@ still be finite.
 
 ### Plasticity-frozen held-out evaluation
 
-This section describes the `plasticity-lab 0.3.0` API, which requires
-published registry `neuromod 0.7.0` — the dependency pins in
-[Getting started](#getting-started) already select that pair. The
+Frozen evaluation has been available since `plasticity-lab 0.3.0`. For 0.4.0,
+use `neuromod 0.8` as shown in [Getting started](#getting-started). The
 `plasticity-lab 0.2.x` releases do not include it; see `CHANGELOG.md` for the
 0.2-to-0.3 migration notes.
 

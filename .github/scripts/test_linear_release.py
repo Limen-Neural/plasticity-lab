@@ -12,7 +12,7 @@ class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.planned = {
             **pipeline.TARGET,
-            "stage": {"name": "Planned"},
+            "stage": {"name": "Planned", "type": "planned"},
             "archivedAt": None,
             "completedAt": None,
         }
@@ -35,25 +35,25 @@ class ReleaseTests(unittest.TestCase):
         query = json.loads(request.data)["query"]
         self.assertTrue(query.strip().startswith("query "))
         self.assertNotIn("mutation", query)
+        self.assertIn("includeArchived: true", query)
 
     @patch("linear_release.read_pipeline")
     def test_wrong_tag_or_candidate_stops_before_lookup(self, read_pipeline):
         with self.assertRaisesRegex(SystemExit, "Tag"):
-            preflight.main(".", "v0.3.0")
+            preflight.main("v0.3.0")
         manifest = b'[package]\nname = "plasticity-lab"\nversion = "0.3.0"'
         with patch("subprocess.check_output", side_effect=["a" * 40, manifest]):
             with self.assertRaisesRegex(SystemExit, "manifest"):
-                preflight.main(".", "v0.4.0")
+                preflight.main("v0.4.0")
         read_pipeline.assert_not_called()
 
-    @patch("linear_release.read_pipeline")
     @patch("subprocess.check_output")
-    def test_unknown_checkout_stops_before_git(self, git, read_pipeline):
-        for checkout in ("../other", "--help", ""):
-            with self.subTest(checkout=checkout), self.assertRaisesRegex(SystemExit, "checkout"):
-                preflight.main(checkout, "v0.4.0")
-        git.assert_not_called()
-        read_pipeline.assert_not_called()
+    def test_git_reads_only_candidate_checkout(self, git):
+        manifest = b'[package]\nname = "plasticity-lab"\nversion = "0.4.0"'
+        git.side_effect = ["a" * 40, manifest]
+        self.assertEqual(preflight.candidate_sha(), "a" * 40)
+        for call in git.call_args_list:
+            self.assertEqual(call.kwargs["cwd"], "candidate")
 
     def test_missing_unversioned_or_ambiguous(self):
         for records in ([], [{"version": None}], [self.planned, {"version": "0.4.0"}]):
@@ -66,7 +66,8 @@ class ReleaseTests(unittest.TestCase):
             {"name": "New release"},
             {"id": "other"},
             {"url": self.planned["url"] + "-other"},
-            {"stage": {"name": "In Progress"}},
+            {"stage": {"name": "Planned", "type": "started"}},
+            {"stage": {"name": "In Progress", "type": "planned"}},
             {"archivedAt": "2026-12-01"},
             {"completedAt": "2026-12-01"},
         ):

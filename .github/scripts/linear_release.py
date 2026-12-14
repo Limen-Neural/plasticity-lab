@@ -68,6 +68,10 @@ def verify(response):
     release = unique_release(pipeline_releases(response))
     if any(release[field] != value for field, value in TARGET.items()):
         raise SystemExit("Linear release identity mismatch")
+    require_planned(release)
+
+
+def require_planned(release):
     if release["archivedAt"]:
         raise SystemExit("Linear release is archived")
     if release["completedAt"]:
@@ -76,12 +80,14 @@ def verify(response):
         raise SystemExit("Linear release is not Planned")
 
 
-def main(checkout, tag):
-    if tag != "v" + TARGET["version"]:
-        raise SystemExit("Tag does not match the pinned Linear version")
+def checkout_directory(checkout):
     if checkout not in (".", "candidate"):
         raise SystemExit("Unexpected checkout directory")
-    cwd = "candidate" if checkout == "candidate" else "."
+    return "candidate" if checkout == "candidate" else "."
+
+
+def candidate_sha(checkout):
+    cwd = checkout_directory(checkout)
 
     # Read the committed manifest as data, without running candidate code.
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=cwd, text=True).strip()
@@ -90,7 +96,10 @@ def main(checkout, tag):
     if any(package[key] != TARGET[key] for key in ("name", "version")):
         raise SystemExit("Candidate manifest does not match the pinned release")
 
-    verify(read_pipeline())
+    return sha
+
+
+def record_target(sha):
     summary = (
         f"Verified candidate `{sha}` for Linear pipeline `{TARGET['name']}` "
         f"(`{PIPELINE_ID}`), version `{TARGET['version']}` — "
@@ -102,6 +111,14 @@ def main(checkout, tag):
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         for field, value in TARGET.items():
             print(f"{field}={value}", file=output)
+
+
+def main(checkout, tag):
+    if tag != "v" + TARGET["version"]:
+        raise SystemExit("Tag does not match the pinned Linear version")
+    sha = candidate_sha(checkout)
+    verify(read_pipeline())
+    record_target(sha)
 
 
 if __name__ == "__main__":

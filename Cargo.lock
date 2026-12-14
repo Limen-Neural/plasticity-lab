@@ -72,9 +72,9 @@ checksum = "a7743783ea728ef5c31194c6590797eed286449b4a4e87d626d8a51f0a94e732"
 
 [[package]]
 name = "limbic-critic"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0afb84406e35b755770254f4418c4b7b92b79c089f10e5c671b9ae2016a79329"
+checksum = "b8bb557ed1f9861411d9915856f25d9e51cddca576d5174ea35b6224b903ba91"
 
 [[package]]
 name = "memchr"
@@ -84,9 +84,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "neuromod"
-version = "0.7.0"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24e8c6418345bd055f33bfb45d90cdb98f3caad2fd16c62b43fca6d91c1182d0"
+checksum = "b631e8753edb47009a5da2780c8fc20d393ff225cc7c60ded442c4daa49473ad"
 dependencies = [
  "getrandom",
  "rand",

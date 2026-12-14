@@ -30,7 +30,8 @@ Single Rust crate; part of the Limen-Neural ecosystem.
 ## Toolchain
 
 - Rust 2024 edition, pinned to `1.100.1` in `rust-toolchain.toml`
-- CI uses the same pinned toolchain
+- Regular CI uses the pinned development toolchain. The MSRV job tests
+  `package.rust-version` separately.
 
 ## Dev container
 
@@ -109,7 +110,7 @@ Single Rust crate; part of the Limen-Neural ecosystem.
   is now a production dependency because `train_step_with_rng` /
   `run_session_with_rng` take `&mut impl rand::Rng`. Do not re-add
   `axon-encoder` or `tracing` solely to make Cargo resolve a sibling crate.
-- The published 0.3.0 release uses registry `neuromod = "0.7.0"`. The optional
-  `limbic-critic = "0.3.0"` requirement is unchanged. Do not use mutable git,
-  path, or placeholder-version sources for a release candidate.
+- The development branch uses registry `neuromod = "0.8"` and optional
+  `limbic-critic = "0.4"`. Do not use mutable git, path, or placeholder-version
+  sources for a release candidate.
 - Do not add domain-specific or framework-heavy dependencies

@@ -46,12 +46,7 @@ fn critic_api_accepts_limbic_critic_vectors() {
     use limbic_critic::ModulatorVector;
     use plasticity_lab::to_neuromodulators;
 
-    let vector = ModulatorVector {
-        dopamine: 0.75,
-        serotonin: 0.5,
-        acetylcholine: 0.25,
-        norepinephrine: 0.125,
-    };
+    let vector = ModulatorVector::new(0.75, 0.5, 0.25, 0.125);
     let modulators = to_neuromodulators(&vector);
 
     assert_eq!(modulators.dopamine, vector.dopamine);

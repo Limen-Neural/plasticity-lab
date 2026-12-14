@@ -11,8 +11,8 @@ documentation = "https://docs.rs/plasticity-lab"
 readme = "README.md"
 keywords = ["snn", "stdp", "plasticity", "neuromodulation", "reward-modulation"]
 categories = ["science", "simulation"]
-# Pinned in lockstep with rust-toolchain.toml and CI; at or above neuromod 0.7.0's MSRV.
-rust-version = "1.99.0"
+# Minimum supported Rust version, tested independently of the development toolchain.
+rust-version = "1.88.0"
 # Only consumer-facing source, examples, and licensing belong in the archive.
 include = [
     "/src/**",
@@ -41,9 +41,9 @@ thiserror = "2.0"
 # Same major as neuromod's `rand` so the traits line up.
 rand = "0.10"
 
-# Registry 0.7.0 provides frozen stepping for held-out evaluation.
-neuromod = "0.7.0"
-limbic-critic = { version = "0.3.0", optional = true }
+# Neuromod provides frozen stepping for held-out evaluation.
+neuromod = "0.8"
+limbic-critic = { version = "0.4", optional = true }
 
 [dev-dependencies]
 serde_json = "1.0"

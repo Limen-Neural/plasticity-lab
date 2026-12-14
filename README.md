@@ -63,7 +63,9 @@ See also the ownership boundary with [SynapticDistill.jl](#boundary-with-synapti
 
 ### Prerequisites
 
-- Rust 1.100.1 toolchain ([rustup](https://rustup.rs/)) — pinned in `rust-toolchain.toml`
+- Rust 1.100.1 ([rustup](https://rustup.rs/)) for development, as pinned in `rust-toolchain.toml`
+- Rust 1.88.0 minimum for the development branch, including the optional
+  `critic` feature. The published 0.3.0 release requires Rust 1.99.0.
 - Access to crates.io
 - Optional: a VS Code Dev Container setup is included under `.devcontainer/`
 

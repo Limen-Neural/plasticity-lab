@@ -184,12 +184,7 @@ fn train_step_from_critic_uses_bridge() {
 
     let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
     let mut network = small_network();
-    let vector = ModulatorVector {
-        dopamine: 0.65,
-        serotonin: 0.2,
-        acetylcholine: 0.4,
-        norepinephrine: 0.15,
-    };
+    let vector = ModulatorVector::new(0.65, 0.2, 0.4, 0.15);
     trainer
         .train_step_from_critic(&mut network, &[0.2; 8], &vector)
         .expect("from critic");

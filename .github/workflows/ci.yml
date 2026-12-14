@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     name: Build & Test (${{ matrix.os }})
@@ -19,10 +22,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Rust 1.99.0
+      - name: Install Rust 1.100.1
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # pinned action
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.1
           components: clippy, rustfmt
 
       - name: Cache cargo registry
@@ -133,6 +136,9 @@ jobs:
 
       - name: Generate coverage report
         if: runner.os == 'Linux'
+        env:
+          # Optimization can fold small conversions out of Tarpaulin's source map.
+          CARGO_PROFILE_DEV_OPT_LEVEL: "0"
         run: cargo tarpaulin --all-features --all-targets --out xml --output-dir coverage
 
       - name: Upload coverage to Codecov
@@ -146,18 +152,41 @@ jobs:
   msrv:
     name: MSRV (build & test)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
-      # Toolchain version must match package.rust-version in Cargo.toml.
-      - name: Install MSRV toolchain (1.99.0)
+      - name: Read and validate the minimum Rust version
+        id: msrv
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import re
+          import tomllib
+
+          def version_parts(value):
+              match = re.fullmatch(r"(\d+)\.(\d+)(?:\.(\d+))?", value)
+              if match is None:
+                  raise SystemExit(f"Expected a numeric Rust version, got {value!r}")
+              major, minor, patch = match.groups()
+              return int(major), int(minor), int(patch or 0)
+
+          manifest = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
+          toolchain = tomllib.loads(Path("rust-toolchain.toml").read_text(encoding="utf-8"))
+          msrv = version_parts(manifest["package"]["rust-version"])
+          channel = toolchain["toolchain"]["channel"]
+          if msrv > version_parts(channel):
+              raise SystemExit(f"package.rust-version must be <= toolchain.channel ({channel})")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("version=" + ".".join(map(str, msrv)), file=output)
+          PYTHON
+
+      - name: Install MSRV toolchain
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # pinned action
         with:
-          toolchain: "1.99.0"
+          toolchain: ${{ steps.msrv.outputs.version }}
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -166,31 +195,31 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-msrv-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-msrv-
+          key: ${{ runner.os }}-cargo-msrv-${{ steps.msrv.outputs.version }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-msrv-${{ steps.msrv.outputs.version }}-
 
-      # Pinned explicitly (not the default/repo-pinned toolchain) so this job keeps
-      # testing the declared MSRV even if rust-toolchain.toml advances later.
-      - name: Build at MSRV
-        run: cargo +1.99.0 build --locked --all-features
-
-      - name: Test at MSRV
-        run: cargo +1.99.0 test --locked --all-features
+      # An explicit toolchain override takes precedence over rust-toolchain.toml.
+      - name: Build and test at MSRV
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.msrv.outputs.version }}
+        run: |
+          cargo check --locked --all-targets --all-features
+          cargo build --locked --all-features
+          cargo test --locked
+          cargo test --locked --all-features
 
   browser-wasm:
     name: Browser WASM
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
-      - name: Install Rust 1.99.0 with the WASM target
+      - name: Install Rust 1.100.1 with the WASM target
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # pinned action
         with:
-          toolchain: 1.99.0
+          toolchain: 1.100.1
           targets: wasm32-unknown-unknown
 
       - name: Cache cargo registry
@@ -204,17 +233,17 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-browser-wasm-
 
       - name: Check browser WASM
-        run: cargo +1.99.0 check --locked --target wasm32-unknown-unknown --no-default-features --features wasm-js
+        run: cargo +1.100.1 check --locked --target wasm32-unknown-unknown --no-default-features --features wasm-js
 
       - name: Check browser WASM with critic
-        run: cargo +1.99.0 check --locked --target wasm32-unknown-unknown --no-default-features --features critic,wasm-js
+        run: cargo +1.100.1 check --locked --target wasm32-unknown-unknown --no-default-features --features critic,wasm-js
 
       - name: Verify browser entropy feature is opt-in
         shell: bash
         run: |
           set -euo pipefail
-          enabled="$(cargo +1.99.0 tree --locked --target wasm32-unknown-unknown --no-default-features --features wasm-js -e features -i getrandom)"
-          disabled="$(cargo +1.99.0 tree --locked --target wasm32-unknown-unknown --no-default-features -e features -i getrandom)"
+          enabled="$(cargo +1.100.1 tree --locked --target wasm32-unknown-unknown --no-default-features --features wasm-js -e features -i getrandom)"
+          disabled="$(cargo +1.100.1 tree --locked --target wasm32-unknown-unknown --no-default-features -e features -i getrandom)"
 
           grep -F 'getrandom feature "wasm_js"' <<<"${enabled}"
           if grep -F 'getrandom feature "wasm_js"' <<<"${disabled}"; then

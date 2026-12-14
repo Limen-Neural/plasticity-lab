@@ -1,8 +1,8 @@
 # Release process
 
-`0.3.0` is the current release candidate. Run this checklist from a clean
-checkout of the exact commit intended for release. Do not tag it or describe
-it as published until `cargo publish` succeeds.
+Version 0.3.0 is already published. This checklist qualifies the next
+unpublished release with Neuromod 0.8 and optional Limbic Critic 0.4.
+Run it from a clean checkout of the exact commit intended for release.
 
 Capture the release checkout before running any step:
 
@@ -14,13 +14,19 @@ test -z "$(git status --porcelain)"
 
 ## 1. Confirm the release manifest
 
-The next release candidate must use published registry dependencies. For the
-0.3.0 evaluation API, that means:
+Choose an unused crates.io version, set it in `Cargo.toml`, and run
+`cargo update -w` to refresh the workspace package entry in `Cargo.lock`.
+Before packaging, update the README examples to use the chosen version and its
+matching sibling requirements, and move the release notes into a versioned
+CHANGELOG section. Record the actual publication date after the release.
+Commit these edits with the version and lockfile before qualifying the archive.
+
+The candidate uses the following registry requirements. The published 0.3.0
+release uses neuromod 0.7 and limbic-critic 0.3.
 
 ```toml
-plasticity-lab = "0.3.0"
-neuromod = "0.7.0"
-limbic-critic = "0.3.0" # optional, enabled by the `critic` feature
+neuromod = "0.8"
+limbic-critic = { version = "0.4", optional = true }
 ```
 
 Keep `default = []`; `critic` and `wasm-js` remain opt-in. Do not substitute
@@ -49,7 +55,7 @@ cargo publish --dry-run --locked --all-features
 ```
 
 Review the list before packaging. It must contain the explicit release files:
-`src/**`, `examples/**`, `Cargo.toml`, `Cargo.lock`, `README.md`,
+`src/**`, `examples/**`, `tests/**`, `Cargo.toml`, `Cargo.lock`, `README.md`,
 `CHANGELOG.md`, the root license files, `LICENSES/**`, and `REUSE.toml`.
 The all-feature commands qualify the optional `limbic-critic` bridge against
 its immutable registry release.
@@ -80,42 +86,45 @@ from the package.
 ## 5. Run an independent extracted-package consumer smoke test
 
 From another empty temporary directory, create a small consumer whose manifest
-uses the extracted package and the candidate's registry sibling versions:
+uses the extracted package and matches the registry sibling requirements in
+its `Cargo.toml`:
 
 ```toml
 [dependencies]
 plasticity-lab = { path = "../plasticity-lab-<version>" }
-neuromod = "0.7.0"
+neuromod = "0.8"
 ```
 
 Point the path at the directory extracted in step 4. Add a minimal program
-that imports `plasticity_lab::PlasticityTrainer` and
-`neuromod::SpikingNetwork`. First run `cargo check` to create the consumer's
+that passes a consumer-created `neuromod::SpikingNetwork` to
+`PlasticityTrainer::train_step`. First run `cargo check` to create the consumer's
 lockfile, then run `cargo check --locked`. For the optional bridge, add
-`limbic-critic = "0.3.0"`, enable `plasticity-lab`'s `critic` feature, import
-a bridge item, and run both checks again. This validates the consumer-facing
-archive with registry-resolved siblings before `plasticity-lab` itself exists
-in the registry.
+`limbic-critic = "0.4"`, enable `plasticity-lab`'s `critic` feature, and pass
+a consumer-created `ModulatorVector` to `plasticity_lab::to_neuromodulators`.
+Run both checks again. This validates the consumer-facing
+archive with registry-resolved siblings before publishing the candidate.
 
-## 6. Set the final date and publish
+## 6. Publish the qualified candidate
 
-Set `version = "0.3.0"` in `Cargo.toml` and run `cargo update -w` to refresh only
-the workspace package entry in `Cargo.lock`, preserving the previously qualified
-transitive versions. Update the release-status wording in `README.md`,
-`CHANGELOG.md`, `CLAUDE.md`, and this guide from `Unpublished release candidate`
-to the planned publication date. Commit those changes and
-merge the final dated commit onto `main`. Rerun steps 2–5 from that `main`
-checkout, including the package and archive checks, then record the qualified
-commit immediately afterward:
+Merge the candidate onto `main` and rerun steps 2–5 from that clean checkout.
+Record the exact commit and candidate version immediately after qualification:
 
 ```bash
 qualified_commit=$(git -C "$release_repo" rev-parse HEAD)
+if release_version=$(
+  set -o pipefail
+  cargo metadata --manifest-path "$release_repo/Cargo.toml" --no-deps --format-version 1 |
+    jq -er '.packages[] | select(.name == "plasticity-lab") | .version | select(type == "string" and length > 0)'
+); then
+  release_tag="v$release_version"
+else
+  unset release_version release_tag
+  printf '%s\n' 'Could not determine the candidate version. Stop before publishing.' >&2
+fi
 ```
 
-If publication fails, restore the candidate wording.
-
 Before publishing, return to the original clean checkout and verify that the
-**final dated commit** has not moved locally or on `origin/main`:
+**qualified commit** has not moved locally or on `origin/main`:
 
 ```bash
 (
@@ -126,13 +135,17 @@ Before publishing, return to the original clean checkout and verify that the
   test -z "$(git status --porcelain)"
   test "$(git rev-parse HEAD)" = "$qualified_commit"
   test "$(git rev-parse origin/main)" = "$qualified_commit"
+  test -n "${release_version:-}"
+  test "${release_tag:-}" = "v$release_version"
   cargo publish --locked --all-features
-  git tag -s v0.3.0 "$qualified_commit" -m "v0.3.0"
-  git push origin v0.3.0
+  git tag -s "$release_tag" "$qualified_commit" -m "$release_tag"
+  git push origin "$release_tag"
 )
 ```
 
 Finally, verify the crates.io page and the docs.rs build with all features,
-then repeat step 5 with `plasticity-lab = "0.3.0"` from crates.io. Create the
-GitHub Release for the tag and follow the repository's configured Linear
-release workflow, if present.
+then repeat step 5 using the exact newly published `release_version` from
+crates.io in place of the local path. Keep the sibling requirements from the
+qualified candidate. After publication succeeds, record the actual publication
+date in the changelog. Create the GitHub
+Release for the tag and follow the configured Linear release workflow, if present.

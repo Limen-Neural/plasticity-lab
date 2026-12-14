@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Dependencies
+
+- Use registry `neuromod 0.8.0` and optional `limbic-critic 0.4.0`. The critic
+  bridge uses `ModulatorVector::new` to construct vectors.
+- Lower the minimum supported Rust version to 1.88.0, including the optional
+  `critic` feature. Pin development and regular CI to Rust 1.100.1.
+
 ## [0.3.0] - 2026-11-13
 
 Published to crates.io on 2026-11-13.
@@ -113,8 +122,6 @@ Published to crates.io on 2026-11-13.
   `TrainerError::Step(error)`. Match `SampleInvariant::InfiniteReward` as
   `TrainerError::NonFiniteReward { index }` instead (`index: None` on direct
   steps, `Some(sample_index)` on batch APIs).
-
-## [Unreleased]
 
 ## [0.2.1] - 2026-09-19
 

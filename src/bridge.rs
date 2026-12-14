@@ -31,12 +31,7 @@ pub fn to_neuromodulators(v: &ModulatorVector) -> NeuroModulators {
 /// Useful for round-trip tests and for feeding neuromod state into critic-side code.
 #[inline]
 pub fn from_neuromodulators(m: &NeuroModulators) -> ModulatorVector {
-    ModulatorVector {
-        dopamine: m.dopamine,
-        serotonin: m.serotonin,
-        acetylcholine: m.acetylcholine,
-        norepinephrine: m.norepinephrine,
-    }
+    ModulatorVector::new(m.dopamine, m.serotonin, m.acetylcholine, m.norepinephrine)
 }
 
 /// Step a network using critic modulators converted via [`to_neuromodulators`].
@@ -59,12 +54,7 @@ mod tests {
 
     #[test]
     fn mapping_is_one_to_one() {
-        let v = ModulatorVector {
-            dopamine: 0.7,
-            serotonin: 0.3,
-            acetylcholine: 0.55,
-            norepinephrine: 0.2,
-        };
+        let v = ModulatorVector::new(0.7, 0.3, 0.55, 0.2);
         let m = to_neuromodulators(&v);
         assert_eq!(m.dopamine, 0.7);
         assert_eq!(m.serotonin, 0.3);
@@ -74,12 +64,7 @@ mod tests {
 
     #[test]
     fn roundtrip_preserves_fields() {
-        let original = ModulatorVector {
-            dopamine: 0.11,
-            serotonin: 0.22,
-            acetylcholine: 0.33,
-            norepinephrine: 0.44,
-        };
+        let original = ModulatorVector::new(0.11, 0.22, 0.33, 0.44);
         let roundtrip = from_neuromodulators(&to_neuromodulators(&original));
         assert_eq!(roundtrip, original);
     }
@@ -155,12 +140,7 @@ mod tests {
     fn apply_modulator_vector_steps_network() {
         let mut network = SpikingNetwork::with_dimensions(4, 2, 8);
         let stimuli = vec![0.25; 8];
-        let vector = ModulatorVector {
-            dopamine: 0.5,
-            serotonin: 0.1,
-            acetylcholine: 0.4,
-            norepinephrine: 0.2,
-        };
+        let vector = ModulatorVector::new(0.5, 0.1, 0.4, 0.2);
         let spikes = apply_modulator_vector(&mut network, &stimuli, &vector)
             .expect("step with bridged modulators");
         let _ = spikes;

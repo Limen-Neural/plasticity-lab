@@ -45,7 +45,7 @@ def read_pipeline():
         raise SystemExit("Linear release query failed") from None
 
 
-def verify(response):
+def pipeline_releases(response):
     if response.get("errors"):
         raise SystemExit("Linear returned GraphQL errors")
     data = response["data"]
@@ -54,14 +54,26 @@ def verify(response):
     releases = data["recentReleasesByAccessKey"]
     if len(releases) >= LIMIT:
         raise SystemExit("Cannot establish uniqueness from a full Linear page")
+    return releases
+
+
+def unique_release(releases):
     matches = [r for r in releases if r["version"] == TARGET["version"]]
     if len(matches) != 1:
         raise SystemExit(f"Expected one {TARGET['version']} release, found {len(matches)}")
-    release = matches[0]
+    return matches[0]
+
+
+def verify(response):
+    release = unique_release(pipeline_releases(response))
     if any(release[field] != value for field, value in TARGET.items()):
         raise SystemExit("Linear release identity mismatch")
-    if release["archivedAt"] or release["completedAt"] or release["stage"]["name"] != "Planned":
-        raise SystemExit("Linear release is not active and Planned")
+    if release["archivedAt"]:
+        raise SystemExit("Linear release is archived")
+    if release["completedAt"]:
+        raise SystemExit("Linear release is already completed")
+    if release["stage"]["name"] != "Planned":
+        raise SystemExit("Linear release is not Planned")
 
 
 def main(checkout, tag):

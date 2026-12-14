@@ -19,7 +19,7 @@ QUERY = """
 query PlannedRelease($limit: Int!) {
   releasePipelineByAccessKey { id }
   recentReleasesByAccessKey(limit: $limit, includeArchived: true) {
-    id name version url archivedAt completedAt stage { name }
+    id name version url archivedAt completedAt stage { name type }
   }
 }
 """
@@ -29,9 +29,13 @@ def read_pipeline():
     key = os.environ.get("LINEAR_ACCESS_KEY")
     if not key:
         raise SystemExit("Missing Linear pipeline access key")
+    return graphql(key, QUERY, {"limit": LIMIT})
+
+
+def graphql(key, query, variables):
     request = urllib.request.Request(
         "https://api.linear.app/graphql",
-        data=json.dumps({"query": QUERY, "variables": {"limit": LIMIT}}).encode(),
+        data=json.dumps({"query": query, "variables": variables}).encode(),
         headers={"Content-Type": "application/json"},
     )
     request.add_unredirected_header("Authorization", key)
@@ -39,7 +43,7 @@ def read_pipeline():
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.load(response)
     except (OSError, ValueError):
-        raise SystemExit("Linear release query failed") from None
+        raise SystemExit("Linear release request failed") from None
 
 
 def pipeline_releases(response):
@@ -66,7 +70,7 @@ def verify(response):
     # Match every field requested by PlannedRelease, including both timestamps.
     expected = {
         **TARGET,
-        "stage": {"name": "Planned"},
+        "stage": {"name": "Planned", "type": "planned"},
         "archivedAt": None,
         "completedAt": None,
     }

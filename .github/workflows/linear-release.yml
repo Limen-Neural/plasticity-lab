@@ -35,6 +35,10 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Dispatch the reviewed workflow from main."
+            exit 1
+          fi
           if [[ "$TAG" != v0.4.0 ]]; then
             echo "::error::Only v0.4.0 has a verified Linear target."
             exit 1
@@ -58,17 +62,20 @@ jobs:
             *) exit 1 ;;
           esac
 
-      # Keep the verifier outside the caller-selected dry-run checkout.
-      # For completion the Linear action reads HEAD, so use the full tag ref.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # A published release's SHA identifies the data, not the trusted scripts.
+      - name: Check out reviewed verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ steps.request.outputs.dry_run == 'true' && github.sha || format('refs/tags/{0}', steps.request.outputs.tag) }}
+          ref: ${{ github.event_name == 'release' && 'refs/heads/main' || github.sha }}
           persist-credentials: false
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: steps.request.outputs.dry_run == 'true'
+      - name: Check out candidate as data only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.candidate_ref }}
+          ref: >-
+            ${{ github.event_name == 'release' && github.sha ||
+                steps.request.outputs.dry_run == 'true' && inputs.candidate_ref ||
+                format('refs/tags/{0}', steps.request.outputs.tag) }}
           path: candidate
           persist-credentials: false
 
@@ -77,35 +84,12 @@ jobs:
         env:
           LINEAR_ACCESS_KEY: ${{ secrets.LINEAR_ACCESS_KEY }}
           TAG: ${{ steps.request.outputs.tag }}
-          CHECKOUT: ${{ steps.request.outputs.dry_run == 'true' && 'candidate' || '.' }}
-        # Allow sibling imports from the verifier directory, ignoring Python
-        # environment variables and user site packages.
-        run: python3 -EsB .github/scripts/linear_release.py "$CHECKOUT" "$TAG"
+        run: python3 -EsB .github/scripts/linear_release.py "$TAG"
 
-      - name: Complete the verified Linear release
-        if: steps.request.outputs.dry_run == 'false'
-        id: complete
-        uses: linear/linear-release-action@cfd42077dccdc0c26a38589934e2aa11046f57b7 # v0.18.3
-        with:
-          access_key: ${{ secrets.LINEAR_ACCESS_KEY }}
-          command: complete
-          name: ${{ steps.target.outputs.name }}
-          version: ${{ steps.target.outputs.version }}
-
-      - name: Verify completed Linear release
+      - name: Complete only the verified release ID
         if: steps.request.outputs.dry_run == 'false'
         env:
-          EXPECTED_ID: ${{ steps.target.outputs.id }}
-          EXPECTED_URL: ${{ steps.target.outputs.url }}
-          EXPECTED_NAME: ${{ steps.target.outputs.name }}
-          EXPECTED_VERSION: ${{ steps.target.outputs.version }}
-          RELEASE_ID: ${{ steps.complete.outputs.release-id }}
-          RELEASE_URL: ${{ steps.complete.outputs.release-url }}
-          RELEASE_NAME: ${{ steps.complete.outputs.release-name }}
-          RELEASE_VERSION: ${{ steps.complete.outputs.release-version }}
-        run: |
-          set -euo pipefail
-          test "$RELEASE_ID" = "$EXPECTED_ID"
-          test "$RELEASE_URL" = "$EXPECTED_URL"
-          test "$RELEASE_NAME" = "$EXPECTED_NAME"
-          test "$RELEASE_VERSION" = "$EXPECTED_VERSION"
+          LINEAR_RELEASE_UPDATE_KEY: ${{ secrets.LINEAR_RELEASE_UPDATE_KEY }}
+          VERIFIED_ID: ${{ steps.target.outputs.id }}
+          VERIFIED_SHA: ${{ steps.target.outputs.sha }}
+        run: python3 -EsB .github/scripts/complete_release.py

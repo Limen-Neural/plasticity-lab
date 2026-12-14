@@ -14,13 +14,12 @@ test -z "$(git status --porcelain)"
 
 ## 1. Confirm the release manifest
 
-The next release candidate must use published registry dependencies. For the
-0.3.0 evaluation API, that means:
+The development checkout uses the following registry requirements. The
+published 0.3.0 release uses neuromod 0.7 and limbic-critic 0.3.
 
 ```toml
-plasticity-lab = "0.3.0"
-neuromod = "0.7.0"
-limbic-critic = "0.3.0" # optional, enabled by the `critic` feature
+neuromod = "0.8"
+limbic-critic = { version = "0.4", optional = true }
 ```
 
 Keep `default = []`; `critic` and `wasm-js` remain opt-in. Do not substitute
@@ -80,20 +79,22 @@ from the package.
 ## 5. Run an independent extracted-package consumer smoke test
 
 From another empty temporary directory, create a small consumer whose manifest
-uses the extracted package and the candidate's registry sibling versions:
+uses the extracted package and matches the registry sibling requirements in
+its `Cargo.toml`:
 
 ```toml
 [dependencies]
 plasticity-lab = { path = "../plasticity-lab-<version>" }
-neuromod = "0.7.0"
+neuromod = "0.8"
 ```
 
 Point the path at the directory extracted in step 4. Add a minimal program
-that imports `plasticity_lab::PlasticityTrainer` and
-`neuromod::SpikingNetwork`. First run `cargo check` to create the consumer's
+that passes a consumer-created `neuromod::SpikingNetwork` to
+`PlasticityTrainer::train_step`. First run `cargo check` to create the consumer's
 lockfile, then run `cargo check --locked`. For the optional bridge, add
-`limbic-critic = "0.3.0"`, enable `plasticity-lab`'s `critic` feature, import
-a bridge item, and run both checks again. This validates the consumer-facing
+`limbic-critic = "0.4"`, enable `plasticity-lab`'s `critic` feature, and pass
+a consumer-created `ModulatorVector` to `plasticity_lab::to_neuromodulators`.
+Run both checks again. This validates the consumer-facing
 archive with registry-resolved siblings before `plasticity-lab` itself exists
 in the registry.
 

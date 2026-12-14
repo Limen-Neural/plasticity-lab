@@ -123,8 +123,6 @@ Published to crates.io on 2026-11-13.
   `TrainerError::NonFiniteReward { index }` instead (`index: None` on direct
   steps, `Some(sample_index)` on batch APIs).
 
-## [Unreleased]
-
 ## [0.2.1] - 2026-09-19
 
 Published to crates.io on 2026-09-19.

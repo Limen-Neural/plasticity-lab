@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Docs (denies warnings, matches CI): `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features`
 - Coverage: `cargo tarpaulin --all-features --all-targets --out xml --output-dir coverage`
 - License/advisory check: `cargo deny --locked check` (config in `deny.toml`)
-- MSRV (Minimum Supported Rust Version) build/test — substitute `Cargo.toml`'s `rust-version` (the same value `.github/workflows/ci.yml`'s `msrv` job hardcodes): `cargo +<version> build --locked --all-features && cargo +<version> test --locked --all-features`
+- To reproduce the MSRV job locally, run Cargo with the `package.rust-version` from `Cargo.toml`. Use locked all-targets and all-features checks, an all-features build, and tests with default and all features.
 
 `rust-toolchain.toml` pins the development toolchain for local builds and regular CI.
 When advancing it, keep the `validate` and `browser-wasm` job pins, both Docker
@@ -28,7 +28,7 @@ It must be at or below the development toolchain channel. The `msrv` job reads
 that field, installs the declared version, and sets `RUSTUP_TOOLCHAIN` so its
 locked checks, build, and tests use that exact toolchain.
 
-The `critic` feature (off by default, renamed from `integration` in #67 — `axon-encoder` was dropped entirely since no code in this crate ever consumed it) pulls the optional registry dependency `limbic-critic = "0.3.0"`. Feature-gated code (`src/bridge.rs`, `PlasticityTrainer::train_step_from_critic`) only compiles/tests with `--all-features` or `--features critic` — plain `cargo test` will silently skip it.
+The `critic` feature (off by default, renamed from `integration` in #67 — `axon-encoder` was dropped entirely since no code in this crate ever consumed it) pulls the optional registry dependency `limbic-critic = "0.4"`. Feature-gated code (`src/bridge.rs`, `PlasticityTrainer::train_step_from_critic`) only compiles/tests with `--all-features` or `--features critic` — plain `cargo test` will silently skip it.
 
 ## Architecture
 
@@ -59,7 +59,7 @@ Source layout (`src/`):
   - `run_session_with_observer` — same preflight and loop, plus one borrowed `TrainingStepEvent` after each successful step; observer `Err` aborts before the next example (`TrainerError::Observer`)
 - `observer.rs` — `TrainingObserver` trait and borrowed `TrainingStepEvent` (no mutable network access)
 - `config.rs` — `TrainingConfig`; `#[serde(default)]` on the struct fills omitted fields in map-based / self-describing formats such as JSON so partial/old configs stay compatible. That is not a guarantee for positional or non-self-describing encodings (bincode/postcard).
-- `bridge.rs` — `to_neuromodulators`/`from_neuromodulators` are pure conversions between `limbic_critic::ModulatorVector` and `neuromod::NeuroModulators`, matched by field *name* (`dopamine: v.dopamine`, etc.) — a named-field struct literal is immune to reordering, so the risk after bumping either sibling dependency isn't a reordered field, it's a field being renamed/removed (a compile error, so it's caught) or a same-named field's meaning quietly changing (not caught by the compiler — re-verify semantics, not just presence). `apply_modulator_vector` is not pure: it takes `&mut SpikingNetwork` and calls `network.step(...)`, so it's the one side-effecting entry point in this module.
+- `bridge.rs` — `to_neuromodulators` maps named fields and `from_neuromodulators` calls `ModulatorVector::new` in dopamine, serotonin, acetylcholine, and norepinephrine order. The round-trip test checks the mapping with distinct channel values. `apply_modulator_vector` advances the supplied network via `network.step(...)`.
 
 One behavioral detail that isn't obvious from the public API alone:
 
@@ -72,7 +72,7 @@ One behavioral detail that isn't obvious from the public API alone:
 - No domain-specific training logic (e.g. mining, trading) and no distillation/teacher-student transfer — that belongs to `SynapticDistill.jl` (Julia sister project, not a binding of this crate).
 - No `unsafe` code (enforced by Codacy static analysis).
 - Release dependencies must be registry-qualified. Frozen evaluation uses
-  published `neuromod 0.7.0`; `deny.toml` rejects Git dependencies. Do not use
+  published `neuromod 0.8.0`; `deny.toml` rejects Git dependencies. Do not use
   a mutable branch or path source for the release candidate.
 
 ## Conventions

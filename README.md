@@ -4,7 +4,9 @@
 [![codecov](https://codecov.io/gh/Limen-Neural/plasticity-lab/branch/main/graph/badge.svg)](https://codecov.io/gh/Limen-Neural/plasticity-lab)
 [![crates.io](https://img.shields.io/crates/v/plasticity-lab.svg)](https://crates.io/crates/plasticity-lab)
 [![docs.rs](https://docs.rs/plasticity-lab/badge.svg)](https://docs.rs/plasticity-lab)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Limen-Neural/plasticity-lab)
+[![CodeRabbit Reviews](https://img.shields.io/coderabbit/prs/github/Limen-Neural/plasticity-lab?label=CodeRabbit%20Reviews)](https://github.com/Limen-Neural/plasticity-lab/pulls)
+[![CodeScene Average Code Health](https://codescene.io/projects/85251/status-badges/average-code-health?component-name=Plasticity-lab)](https://codescene.io/projects/85251/architecture/biomarkers?component=Plasticity-lab)
+[![SonarCloud Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=Limen-Neural_plasticity-lab&metric=alert_status)](https://sonarcloud.io/dashboard?id=Limen-Neural_plasticity-lab)
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/09d0d99d5e71485bae317ba092e99701)](https://app.codacy.com/gh/Limen-Neural/plasticity-lab/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
 [![Qlty maintainability](https://qlty.sh/gh/Limen-Neural/projects/plasticity-lab/maintainability.svg)](https://qlty.sh/gh/Limen-Neural/projects/plasticity-lab)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](https://opensource.org/licenses/MIT)
@@ -78,6 +80,8 @@ CI-tested platforms: Linux, macOS, and Windows (`ubuntu-latest`, `macos-latest`,
 
 ### 1. Add the dependency
 
+For the published `plasticity-lab 0.3.0` release, use these versions.
+
 ```toml
 [dependencies]
 plasticity-lab = "0.3.0"
@@ -86,6 +90,16 @@ rand = "0.10"
 ```
 
 Version `0.3.0` was published to crates.io on 2026-11-13.
+
+For a consumer using a local checkout of the development branch, use the
+checkout and its matching Neuromod version.
+
+```toml
+[dependencies]
+plasticity-lab = { path = "../plasticity-lab" }
+neuromod = "0.8"
+rand = "0.10"
+```
 
 ### 2. Minimal reward-modulated session
 
@@ -160,6 +174,9 @@ plasticity-lab = { version = "0.3.0", features = ["wasm-js"] }
 ```
 
 **When to use default:** you already shape rewards and encode inputs yourself (or use plain `f32` stimuli and scalar rewards, as in the getting-started example). This includes any input-encoding needs — `axon-encoder` is a standalone sibling crate you wire in yourself; this crate never depends on it (see [Architecture brief](#architecture-brief)).
+
+With a checkout of the development branch, enable `critic` on the path
+dependency and use `limbic-critic = "0.4"` in your application.
 
 **When to enable `critic`:** you want Cargo to resolve `limbic-critic` alongside this crate and use the `bridge` adapter to turn a `ModulatorVector` into a training step via `train_step_from_critic`/`apply_modulator_vector`. The core trainer API does not require the feature; it always takes precomputed `stimuli: &[f32]` and `reward: f32`.
 

@@ -1,8 +1,8 @@
 # Release process
 
-`0.3.0` is the current release candidate. Run this checklist from a clean
-checkout of the exact commit intended for release. Do not tag it or describe
-it as published until `cargo publish` succeeds.
+Version 0.3.0 is already published. This checklist qualifies the next
+unpublished release with Neuromod 0.8 and optional Limbic Critic 0.4.
+Run it from a clean checkout of the exact commit intended for release.
 
 Capture the release checkout before running any step:
 
@@ -14,7 +14,10 @@ test -z "$(git status --porcelain)"
 
 ## 1. Confirm the release manifest
 
-The development checkout uses the following registry requirements. The
+Choose an unused crates.io version, set it in `Cargo.toml`, and run
+`cargo update -w` to refresh the workspace package entry in `Cargo.lock`.
+Commit the version and lockfile before qualifying the candidate. The
+development checkout uses the following registry requirements. The
 published 0.3.0 release uses neuromod 0.7 and limbic-critic 0.3.
 
 ```toml
@@ -98,25 +101,20 @@ Run both checks again. This validates the consumer-facing
 archive with registry-resolved siblings before `plasticity-lab` itself exists
 in the registry.
 
-## 6. Set the final date and publish
+## 6. Publish the qualified candidate
 
-Set `version = "0.3.0"` in `Cargo.toml` and run `cargo update -w` to refresh only
-the workspace package entry in `Cargo.lock`, preserving the previously qualified
-transitive versions. Update the release-status wording in `README.md`,
-`CHANGELOG.md`, `CLAUDE.md`, and this guide from `Unpublished release candidate`
-to the planned publication date. Commit those changes and
-merge the final dated commit onto `main`. Rerun steps 2–5 from that `main`
-checkout, including the package and archive checks, then record the qualified
-commit immediately afterward:
+Merge the candidate onto `main` and rerun steps 2–5 from that clean checkout.
+Record the exact commit and read the version from its manifest:
 
 ```bash
 qualified_commit=$(git -C "$release_repo" rev-parse HEAD)
+release_version=$(cargo metadata --no-deps --format-version 1 |
+  jq -er '.packages[] | select(.name == "plasticity-lab") | .version')
+release_tag="v$release_version"
 ```
 
-If publication fails, restore the candidate wording.
-
 Before publishing, return to the original clean checkout and verify that the
-**final dated commit** has not moved locally or on `origin/main`:
+**qualified commit** has not moved locally or on `origin/main`:
 
 ```bash
 (
@@ -128,12 +126,14 @@ Before publishing, return to the original clean checkout and verify that the
   test "$(git rev-parse HEAD)" = "$qualified_commit"
   test "$(git rev-parse origin/main)" = "$qualified_commit"
   cargo publish --locked --all-features
-  git tag -s v0.3.0 "$qualified_commit" -m "v0.3.0"
-  git push origin v0.3.0
+  git tag -s "$release_tag" "$qualified_commit" -m "$release_tag"
+  git push origin "$release_tag"
 )
 ```
 
 Finally, verify the crates.io page and the docs.rs build with all features,
-then repeat step 5 with `plasticity-lab = "0.3.0"` from crates.io. Create the
-GitHub Release for the tag and follow the repository's configured Linear
-release workflow, if present.
+then repeat step 5 using the exact newly published `release_version` from
+crates.io in place of the local path. Keep the sibling requirements from the
+qualified candidate. After publication succeeds, record the actual publication
+date in the changelog and update the README release examples. Create the GitHub
+Release for the tag and follow the configured Linear release workflow, if present.

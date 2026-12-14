@@ -13,10 +13,11 @@ keywords = ["snn", "stdp", "plasticity", "neuromodulation", "reward-modulation"]
 categories = ["science", "simulation"]
 # Minimum supported Rust version, tested independently of the development toolchain.
 rust-version = "1.88.0"
-# Only consumer-facing source, examples, and licensing belong in the archive.
+# Package source, examples, integration tests, and release metadata.
 include = [
     "/src/**",
     "/examples/**",
+    "/tests/**",
     "/Cargo.toml",
     "/Cargo.lock",
     "/README.md",

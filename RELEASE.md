@@ -48,7 +48,7 @@ cargo publish --dry-run --locked --all-features
 ```
 
 Review the list before packaging. It must contain the explicit release files:
-`src/**`, `examples/**`, `Cargo.toml`, `Cargo.lock`, `README.md`,
+`src/**`, `examples/**`, `tests/**`, `Cargo.toml`, `Cargo.lock`, `README.md`,
 `CHANGELOG.md`, the root license files, `LICENSES/**`, and `REUSE.toml`.
 The all-feature commands qualify the optional `limbic-critic` bridge against
 its immutable registry release.

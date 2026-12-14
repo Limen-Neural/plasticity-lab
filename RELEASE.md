@@ -107,10 +107,20 @@ archive with registry-resolved siblings before publishing the candidate.
 ## 6. Publish the qualified candidate
 
 Merge the candidate onto `main` and rerun steps 2–5 from that clean checkout.
-Record the exact commit immediately after qualification:
+Record the exact commit and candidate version immediately after qualification:
 
 ```bash
 qualified_commit=$(git -C "$release_repo" rev-parse HEAD)
+if release_version=$(
+  set -o pipefail
+  cargo metadata --manifest-path "$release_repo/Cargo.toml" --no-deps --format-version 1 |
+    jq -er '.packages[] | select(.name == "plasticity-lab") | .version | select(type == "string" and length > 0)'
+); then
+  release_tag="v$release_version"
+else
+  unset release_version release_tag
+  printf '%s\n' 'Could not determine the candidate version. Stop before publishing.' >&2
+fi
 ```
 
 Before publishing, return to the original clean checkout and verify that the
@@ -125,9 +135,8 @@ Before publishing, return to the original clean checkout and verify that the
   test -z "$(git status --porcelain)"
   test "$(git rev-parse HEAD)" = "$qualified_commit"
   test "$(git rev-parse origin/main)" = "$qualified_commit"
-  release_version=$(cargo metadata --manifest-path "$release_repo/Cargo.toml" --no-deps --format-version 1 |
-    jq -er '.packages[] | select(.name == "plasticity-lab") | .version | select(type == "string" and length > 0)')
-  release_tag="v$release_version"
+  test -n "${release_version:-}"
+  test "${release_tag:-}" = "v$release_version"
   cargo publish --locked --all-features
   git tag -s "$release_tag" "$qualified_commit" -m "$release_tag"
   git push origin "$release_tag"

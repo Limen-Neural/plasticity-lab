@@ -1,0 +1,81 @@
+import io
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+import linear_release as preflight
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.planned = {
+            **preflight.TARGET,
+            "stage": {"name": "Planned"},
+            "archivedAt": None,
+            "completedAt": None,
+        }
+        self.records = [self.planned, {"version": None}, {"version": "0.3.0"}]
+        self.data = {
+            "releasePipelineByAccessKey": {"id": preflight.PIPELINE_ID},
+            "recentReleasesByAccessKey": self.records,
+        }
+        self.response = {"data": self.data}
+
+    @patch.dict(os.environ, LINEAR_ACCESS_KEY="test-key")
+    @patch("urllib.request.urlopen")
+    def test_read_only_lookup_ignores_unrelated_releases(self, urlopen):
+        urlopen.return_value = io.BytesIO(json.dumps(self.response).encode())
+        preflight.verify(preflight.read_pipeline())
+        urlopen.assert_called_once()
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.linear.app/graphql")
+        self.assertEqual(request.get_header("Authorization"), "test-key")
+        query = json.loads(request.data)["query"]
+        self.assertTrue(query.strip().startswith("query "))
+        self.assertNotIn("mutation", query)
+
+    @patch("linear_release.read_pipeline")
+    def test_wrong_tag_or_candidate_stops_before_lookup(self, read_pipeline):
+        with self.assertRaisesRegex(SystemExit, "Tag"):
+            preflight.main(".", "v0.3.0")
+        manifest = b'[package]\nname = "plasticity-lab"\nversion = "0.3.0"'
+        with patch("subprocess.check_output", side_effect=["a" * 40, manifest]):
+            with self.assertRaisesRegex(SystemExit, "manifest"):
+                preflight.main(".", "v0.4.0")
+        read_pipeline.assert_not_called()
+
+    def test_missing_unversioned_or_ambiguous(self):
+        for records in ([], [{"version": None}], [self.planned, {"version": "0.4.0"}]):
+            with self.subTest(records=records), self.assertRaisesRegex(SystemExit, "Expected one"):
+                self.records[:] = records
+                preflight.verify(self.response)
+
+    def test_exact_identity_and_planned_stage(self):
+        for change in (
+            {"name": "New release"},
+            {"id": "other"},
+            {"url": self.planned["url"] + "-other"},
+            {"stage": {"name": "In Progress"}},
+            {"archivedAt": "2026-12-01"},
+            {"completedAt": "2026-12-01"},
+        ):
+            with self.subTest(change=change), self.assertRaises(SystemExit):
+                self.records[0] = self.planned | change
+                preflight.verify(self.response)
+
+    def test_wrong_pipeline(self):
+        self.data["releasePipelineByAccessKey"]["id"] = "other"
+        with self.assertRaisesRegex(SystemExit, "pipeline"):
+            preflight.verify(self.response)
+
+    def test_partial_results(self):
+        with self.assertRaisesRegex(SystemExit, "GraphQL"):
+            preflight.verify(self.response | {"errors": [{"message": "partial data"}]})
+        self.records.extend([{"version": None}] * (preflight.LIMIT - len(self.records)))
+        with self.assertRaisesRegex(SystemExit, "full Linear page"):
+            preflight.verify(self.response)
+
+
+if __name__ == "__main__":
+    unittest.main()

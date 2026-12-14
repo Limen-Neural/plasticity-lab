@@ -59,7 +59,7 @@ Source layout (`src/`):
   - `run_session_with_observer` — same preflight and loop, plus one borrowed `TrainingStepEvent` after each successful step; observer `Err` aborts before the next example (`TrainerError::Observer`)
 - `observer.rs` — `TrainingObserver` trait and borrowed `TrainingStepEvent` (no mutable network access)
 - `config.rs` — `TrainingConfig`; `#[serde(default)]` on the struct fills omitted fields in map-based / self-describing formats such as JSON so partial/old configs stay compatible. That is not a guarantee for positional or non-self-describing encodings (bincode/postcard).
-- `bridge.rs` — `to_neuromodulators` maps named fields and `from_neuromodulators` calls `ModulatorVector::new` in dopamine, serotonin, acetylcholine, and norepinephrine order. The round-trip test checks the mapping with distinct channel values. `apply_modulator_vector` advances the supplied network via `network.step(...)`.
+- `bridge.rs` — `to_neuromodulators` maps named fields and `from_neuromodulators` calls `ModulatorVector::new` in dopamine, serotonin, acetylcholine, and norepinephrine order. The round-trip test uses distinct channel values to catch changes in constructor argument order. `apply_modulator_vector` advances the supplied network via `network.step(...)`.
 
 One behavioral detail that isn't obvious from the public API alone:
 

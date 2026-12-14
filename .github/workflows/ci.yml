@@ -136,6 +136,9 @@ jobs:
 
       - name: Generate coverage report
         if: runner.os == 'Linux'
+        env:
+          # Optimization can fold small conversions out of Tarpaulin's source map.
+          CARGO_PROFILE_DEV_OPT_LEVEL: "0"
         run: cargo tarpaulin --all-features --all-targets --out xml --output-dir coverage
 
       - name: Upload coverage to Codecov

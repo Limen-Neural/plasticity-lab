@@ -79,9 +79,13 @@ def verify(response):
 def main(checkout, tag):
     if tag != "v" + TARGET["version"]:
         raise SystemExit("Tag does not match the pinned Linear version")
+    if checkout not in (".", "candidate"):
+        raise SystemExit("Unexpected checkout directory")
+    cwd = "candidate" if checkout == "candidate" else "."
+
     # Read the committed manifest as data, without running candidate code.
-    sha = subprocess.check_output(["git", "-C", checkout, "rev-parse", "HEAD"], text=True).strip()
-    manifest = subprocess.check_output(["git", "-C", checkout, "show", f"{sha}:Cargo.toml"])
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=cwd, text=True).strip()
+    manifest = subprocess.check_output(["git", "show", f"{sha}:Cargo.toml"], cwd=cwd)
     package = tomllib.loads(manifest.decode())["package"]
     if any(package[key] != TARGET[key] for key in ("name", "version")):
         raise SystemExit("Candidate manifest does not match the pinned release")

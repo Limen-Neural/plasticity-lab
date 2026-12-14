@@ -45,6 +45,15 @@ class ReleaseTests(unittest.TestCase):
                 preflight.main(".", "v0.4.0")
         read_pipeline.assert_not_called()
 
+    @patch("linear_release.read_pipeline")
+    @patch("subprocess.check_output")
+    def test_unknown_checkout_stops_before_git(self, git, read_pipeline):
+        for checkout in ("../other", "--help", ""):
+            with self.subTest(checkout=checkout), self.assertRaisesRegex(SystemExit, "checkout"):
+                preflight.main(checkout, "v0.4.0")
+        git.assert_not_called()
+        read_pipeline.assert_not_called()
+
     def test_missing_unversioned_or_ambiguous(self):
         for records in ([], [{"version": None}], [self.planned, {"version": "0.4.0"}]):
             with self.subTest(records=records), self.assertRaisesRegex(SystemExit, "Expected one"):

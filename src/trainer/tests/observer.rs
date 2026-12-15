@@ -9,24 +9,29 @@ fn observer_session_rejects_non_finite_reward_before_any_callback() {
     let mut network = small_network();
     seed_nonzero_network_state(&mut network);
     let before = network_snapshot(&network);
-    let batch = vec![
-        TrainingExample {
-            stimuli: vec![0.005; 8],
-            reward: 0.2,
-        },
-        TrainingExample {
-            stimuli: vec![0.005; 8],
-            reward: f32::NAN,
-        },
-    ];
     let mut observer = RecordingObserver::default();
-    let err = trainer
-        .run_session_with_observer(&mut network, &batch, &mut observer)
-        .expect_err("observer session preflight");
+    observer
+        .on_step(TrainingStepEvent {
+            step_index: 0,
+            reward: 0.4,
+            modulators: &network.modulators,
+            spike_indices: &[1],
+            steps_processed: 1,
+            total_spikes: 1,
+        })
+        .expect("record prior history");
+    let history = observer.clone();
 
-    assert_eq!(err, TrainerError::NonFiniteReward { index: Some(1) });
-    assert!(observer.step_indices.is_empty());
-    assert_eq!(network_snapshot(&network), before);
+    for reward in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let batch = [valid_example(), example(8, 0.005, reward)];
+        let err = trainer
+            .run_session_with_observer(&mut network, &batch, &mut observer)
+            .expect_err("observer session preflight");
+
+        assert_eq!(err, TrainerError::NonFiniteReward { index: Some(1) });
+        assert_eq!(observer, history);
+        assert_eq!(network_snapshot(&network), before);
+    }
 }
 
 #[test]

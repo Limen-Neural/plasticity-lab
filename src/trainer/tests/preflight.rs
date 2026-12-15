@@ -127,21 +127,23 @@ fn batch_preflight_rejects_every_non_finite_reward_with_index() {
 
 #[test]
 fn seeded_batch_rejects_non_finite_reward_before_advancing_rng() {
-    let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
-    let mut network = small_network();
-    seed_nonzero_network_state(&mut network);
-    let before = network_snapshot(&network);
-    let batch = vec![valid_example(), example(8, 0.2, f32::NEG_INFINITY)];
-    let mut rng = StdRng::seed_from_u64(91);
-    let mut untouched_rng = StdRng::seed_from_u64(91);
+    for reward in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
+        let mut network = small_network();
+        seed_nonzero_network_state(&mut network);
+        let before = network_snapshot(&network);
+        let batch = vec![valid_example(), example(8, 0.2, reward)];
+        let mut rng = StdRng::seed_from_u64(91);
+        let untouched_rng = StdRng::seed_from_u64(91);
 
-    let err = trainer
-        .run_session_with_rng(&mut network, &batch, &mut rng)
-        .expect_err("preflight rejects before the first random draw");
+        let err = trainer
+            .run_session_with_rng(&mut network, &batch, &mut rng)
+            .expect_err("preflight rejects before the first random draw");
 
-    assert_eq!(err, TrainerError::NonFiniteReward { index: Some(1) });
-    assert_eq!(network_snapshot(&network), before);
-    assert_eq!(rng.random::<u64>(), untouched_rng.random::<u64>());
+        assert_eq!(err, TrainerError::NonFiniteReward { index: Some(1) });
+        assert_eq!(network_snapshot(&network), before);
+        assert_eq!(rng, untouched_rng);
+    }
 }
 
 #[test]

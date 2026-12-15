@@ -62,20 +62,22 @@ fn non_finite_reward_display_names_batch_index_when_available() {
 
 #[test]
 fn seeded_train_step_rejects_non_finite_reward_before_advancing_rng() {
-    let mut network = small_network();
-    seed_nonzero_network_state(&mut network);
-    let before = network_snapshot(&network);
-    let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
-    let mut rng = StdRng::seed_from_u64(42);
-    let mut untouched_rng = StdRng::seed_from_u64(42);
+    for reward in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut network = small_network();
+        seed_nonzero_network_state(&mut network);
+        let before = network_snapshot(&network);
+        let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
+        let mut rng = StdRng::seed_from_u64(42);
+        let untouched_rng = StdRng::seed_from_u64(42);
 
-    let err = trainer
-        .train_step_with_rng(&mut network, &[0.2; 8], f32::NAN, &mut rng)
-        .expect_err("non-finite reward");
+        let err = trainer
+            .train_step_with_rng(&mut network, &[0.2; 8], reward, &mut rng)
+            .expect_err("non-finite reward");
 
-    assert_eq!(err, TrainerError::NonFiniteReward { index: None });
-    assert_eq!(network_snapshot(&network), before);
-    assert_eq!(rng.random::<u64>(), untouched_rng.random::<u64>());
+        assert_eq!(err, TrainerError::NonFiniteReward { index: None });
+        assert_eq!(network_snapshot(&network), before);
+        assert_eq!(rng, untouched_rng);
+    }
 }
 
 #[test]
@@ -139,25 +141,50 @@ fn custom_reward_mapping_controls_each_scalar_modulator_delta() {
         .negative_norepinephrine_gain(0.5)
         .build()
         .expect("valid mapping");
-    let config = TrainingConfig::default().with_reward_mapping(mapping);
+    // Keep the v0.3.0 JSON literal independent of the current serializer.
+    let config: TrainingConfig = serde_json::from_str(
+        r#"{
+            "use_reward_modulation": true,
+            "reward_mapping": {
+                "dopamine_gain": 0.3,
+                "positive_norepinephrine_suppression": 0.4,
+                "negative_norepinephrine_gain": 0.5
+            }
+        }"#,
+    )
+    .expect("v0.3.0 custom reward mapping");
+    assert_eq!(
+        config,
+        TrainingConfig::default().with_reward_mapping(mapping)
+    );
 
-    let mut positive_network = small_network();
-    positive_network.modulators.dopamine = 0.5;
-    positive_network.modulators.norepinephrine = 0.5;
-    PlasticityTrainer::new(config)
-        .train_step(&mut positive_network, &[0.005; 8], 0.5)
-        .expect("positive reward");
-    assert!((positive_network.modulators.dopamine - 0.65).abs() < 1e-5);
-    assert!((positive_network.modulators.norepinephrine - 0.3).abs() < 1e-5);
-
-    let mut negative_network = small_network();
-    negative_network.modulators.dopamine = 0.5;
-    negative_network.modulators.norepinephrine = 0.5;
-    PlasticityTrainer::new(config)
-        .train_step(&mut negative_network, &[0.005; 8], -0.5)
-        .expect("negative reward");
-    assert!((negative_network.modulators.dopamine - 0.35).abs() < 1e-5);
-    assert!((negative_network.modulators.norepinephrine - 0.75).abs() < 1e-5);
+    for (reward, dopamine, norepinephrine) in [
+        (0.5, 0.65, 0.3),
+        (-0.5, 0.35, 0.75),
+        (0.0, 0.5, 0.5),
+        (f32::MAX, 1.0, 0.0),
+        (f32::MIN, 0.0, 1.0),
+    ] {
+        let mut network = small_network();
+        network.modulators = NeuroModulators {
+            dopamine: 0.5,
+            norepinephrine: 0.5,
+            serotonin: 0.21,
+            acetylcholine: 0.18,
+        };
+        let mut rng = StdRng::seed_from_u64(42);
+        PlasticityTrainer::new(config)
+            .train_step_with_rng(&mut network, &[0.005; 8], reward, &mut rng)
+            .expect("finite reward");
+        let mods = network.modulators;
+        assert!((mods.dopamine - dopamine).abs() < 1e-5, "reward {reward}");
+        assert!(
+            (mods.norepinephrine - norepinephrine).abs() < 1e-5,
+            "reward {reward}"
+        );
+        assert_eq!(mods.serotonin, 0.21);
+        assert_eq!(mods.acetylcholine, 0.18);
+    }
 }
 
 #[test]

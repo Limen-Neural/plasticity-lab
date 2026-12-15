@@ -31,21 +31,31 @@ fn train_step_without_reward_modulation_succeeds() {
         .expect("step with modulation disabled");
 }
 
-#[test]
-fn train_step_rejects_every_non_finite_reward_before_mutation() {
+fn assert_non_finite_rewards_rejected(
+    mut step: impl FnMut(
+        &mut PlasticityTrainer,
+        &mut SpikingNetwork,
+        f32,
+    ) -> Result<Vec<usize>, TrainerError>,
+) {
     for reward in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         let mut network = small_network();
         seed_nonzero_network_state(&mut network);
         let before = network_snapshot(&network);
         let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
 
-        let err = trainer
-            .train_step(&mut network, &[0.2; 8], reward)
-            .expect_err("non-finite reward");
+        let err = step(&mut trainer, &mut network, reward).expect_err("non-finite reward");
 
         assert_eq!(err, TrainerError::NonFiniteReward { index: None });
         assert_eq!(network_snapshot(&network), before);
     }
+}
+
+#[test]
+fn train_step_rejects_every_non_finite_reward_before_mutation() {
+    assert_non_finite_rewards_rejected(|trainer, network, reward| {
+        trainer.train_step(network, &[0.2; 8], reward)
+    });
 }
 
 #[test]
@@ -62,22 +72,13 @@ fn non_finite_reward_display_names_batch_index_when_available() {
 
 #[test]
 fn seeded_train_step_rejects_non_finite_reward_before_advancing_rng() {
-    for reward in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        let mut network = small_network();
-        seed_nonzero_network_state(&mut network);
-        let before = network_snapshot(&network);
-        let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
-        let mut rng = StdRng::seed_from_u64(42);
-        let untouched_rng = StdRng::seed_from_u64(42);
-
-        let err = trainer
-            .train_step_with_rng(&mut network, &[0.2; 8], reward, &mut rng)
-            .expect_err("non-finite reward");
-
-        assert_eq!(err, TrainerError::NonFiniteReward { index: None });
-        assert_eq!(network_snapshot(&network), before);
+    let mut rng = StdRng::seed_from_u64(42);
+    let untouched_rng = StdRng::seed_from_u64(42);
+    assert_non_finite_rewards_rejected(|trainer, network, reward| {
+        let result = trainer.train_step_with_rng(network, &[0.2; 8], reward, &mut rng);
         assert_eq!(rng, untouched_rng);
-    }
+        result
+    });
 }
 
 #[test]

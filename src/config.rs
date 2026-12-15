@@ -377,11 +377,13 @@ mod tests {
     fn old_and_partial_json_default_missing_reward_mapping_fields() {
         let old: TrainingConfig = serde_json::from_str(r#"{"use_reward_modulation":false}"#)
             .expect("old JSON without reward_mapping");
+        assert!(!old.use_reward_modulation);
         assert_eq!(old.reward_mapping, RewardMapping::default());
 
         let partial: TrainingConfig =
             serde_json::from_str(r#"{"reward_mapping":{"dopamine_gain":0.3}}"#)
                 .expect("partial reward mapping");
+        assert!(partial.use_reward_modulation);
         assert_eq!(partial.reward_mapping.dopamine_gain(), 0.3);
         assert_eq!(
             partial.reward_mapping.positive_norepinephrine_suppression(),
@@ -392,15 +394,18 @@ mod tests {
 
     #[test]
     fn deserialization_cannot_bypass_reward_mapping_validation() {
-        let err =
-            serde_json::from_str::<TrainingConfig>(r#"{"reward_mapping":{"dopamine_gain":-0.1}}"#)
-                .expect_err("negative mapping coefficient must be rejected");
-        assert!(err.to_string().contains("dopamine_gain"));
-
-        let err = serde_json::from_str::<TrainingConfig>(
-            r#"{"reward_mapping":{"negative_norepinephrine_gain":3.5e38}}"#,
-        )
-        .expect_err("non-finite mapping coefficient must be rejected");
-        assert!(err.to_string().contains("negative_norepinephrine_gain"));
+        for name in [
+            "dopamine_gain",
+            "positive_norepinephrine_suppression",
+            "negative_norepinephrine_gain",
+        ] {
+            // 3.5e38 is valid JSON but overflows f32 to infinity.
+            for value in ["-0.1", "3.5e38"] {
+                let json = format!(r#"{{"reward_mapping":{{"{name}":{value}}}}}"#);
+                let err = serde_json::from_str::<TrainingConfig>(&json)
+                    .expect_err("invalid mapping coefficient");
+                assert!(err.to_string().contains(name), "{json}: {err}");
+            }
+        }
     }
 }

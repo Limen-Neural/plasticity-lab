@@ -3,7 +3,7 @@
 use super::*;
 use crate::config::{RewardMapping, TrainingConfig};
 use crate::observer::{TrainingObserver, TrainingStepEvent};
-use rand::{RngExt as _, SeedableRng, rngs::StdRng};
+use rand::{SeedableRng, rngs::StdRng};
 
 mod observer;
 mod preflight;
@@ -73,7 +73,7 @@ fn weight_values(network: &SpikingNetwork) -> Vec<Vec<f32>> {
     network.neurons.iter().map(|n| n.weights.clone()).collect()
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct RecordingObserver {
     step_indices: Vec<usize>,
     rewards: Vec<f32>,

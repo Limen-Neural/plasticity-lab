@@ -30,9 +30,10 @@ use plasticity_lab::{
 };
 use rand::{RngExt as _, SeedableRng, rngs::SmallRng};
 
-mod common;
+#[path = "../examples/critic_driven_session/plasticity.rs"]
+mod plasticity;
 
-use common::plasticity_bits;
+use plasticity::plasticity_bits;
 
 const DELAY: usize = 8;
 const PAIRING: usize = 4;

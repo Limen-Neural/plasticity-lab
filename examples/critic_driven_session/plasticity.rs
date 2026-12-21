@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Helpers shared by the integration test crates.
+//! Plasticity-state bit comparison shared by the critic-driven example and
+//! the integration test crates.
 
 #![allow(dead_code)]
 

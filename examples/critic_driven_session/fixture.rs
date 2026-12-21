@@ -25,10 +25,10 @@ use neuromod::{NeuroModulators, RmStdpConfig, SpikingNetwork};
 use plasticity_lab::{PlasticityTrainer, TrainingConfig, to_neuromodulators};
 use rand::{SeedableRng, rngs::StdRng};
 
-#[path = "../../tests/common/mod.rs"]
-mod common;
+#[path = "plasticity.rs"]
+mod plasticity;
 
-pub use common::plasticity_bits;
+pub use plasticity::plasticity_bits;
 
 /// TDCritic EMA learning rate for the fixture.
 pub const ALPHA: f32 = 0.5;

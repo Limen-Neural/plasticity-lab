@@ -7,6 +7,20 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- Critic-driven session qualification for the optional `critic` feature
+  (LIM-1052): runnable example `examples/critic_driven_session.rs` and
+  regression coverage `tests/critic_session.rs` drive a real `TDCritic` over
+  a pinned deterministic trace, compare the critic-driven session bitwise
+  against the seeded explicit-modulator path, exercise
+  `train_step_from_critic`, and verify frozen evaluation preserves the
+  learned plasticity state on a separate network instance. Qualified against
+  the packaged 0.4.0 candidate with registry neuromod 0.8.0 and
+  limbic-critic 0.4.0 on Rust 1.100.1 and 1.88.0;
+  `docs/benchmarks/critic-driven-session.md` records the fixture, versions,
+  and results.
+
 ## [0.4.0] - Unpublished
 
 ### Dependencies

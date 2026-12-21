@@ -25,6 +25,9 @@ repository (no external data):
   `ModulatorVector` channels per tick, used both as the regression baseline
   for the critic and as the literal `NeuroModulators` for the
   explicit-modulator comparison path.
+- **Held-out readout trace** (`HELD_OUT_TRACE`): 4 ticks of simultaneous
+  cross-group activations at amplitudes and group combinations the training
+  trace never presents — genuinely held-out, not a replay of training ticks.
 - **Engine RNG seed**: `0xC1A7` for both compared training paths; `0xE7A1`
   for the frozen readout.
 - **Network**: `SpikingNetwork::with_dimensions(2, 0, 6)`, weights 0.5,
@@ -63,7 +66,8 @@ harness fixture and re-record.
 5. Frozen evaluation (`run_eval_with_rng`) on a separate network instance
    restored from the trained checkpoint preserves every plasticity bit
    (modulators, R-STDP config, thresholds, decay, weights, eligibility
-   traces) across held-out steps while advancing runtime dynamics.
+   traces) across held-out steps (the `HELD_OUT_TRACE` cross-group patterns)
+   while advancing runtime dynamics.
 
 ## Environment and results
 

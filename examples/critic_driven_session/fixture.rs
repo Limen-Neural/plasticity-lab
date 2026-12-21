@@ -69,6 +69,15 @@ pub const PINNED_TRACE: [[f32; 6]; 8] = [
     [0.0, 0.0, 0.6, 0.6, 0.0, 0.0],
 ];
 
+/// Held-out readout trace: simultaneous cross-group activations at
+/// amplitudes and group combinations the training trace never presents.
+pub const HELD_OUT_TRACE: [[f32; 6]; 4] = [
+    [0.4, 0.4, 0.4, 0.4, 0.0, 0.0],
+    [0.0, 0.0, 0.3, 0.3, 0.3, 0.3],
+    [0.35, 0.35, 0.0, 0.0, 0.35, 0.35],
+    [0.3, 0.3, 0.3, 0.3, 0.3, 0.3],
+];
+
 /// Engine seed shared by the compared training paths.
 pub const SEED: u64 = 0xC1A7;
 
@@ -184,9 +193,10 @@ pub fn frozen_readout(
     );
     let step_before_eval = evaluation.global_step;
 
-    let held_out: Vec<plasticity_lab::EvaluationExample> = (0..4)
-        .map(|tick| plasticity_lab::EvaluationExample {
-            stimuli: PINNED_TRACE[tick].to_vec(),
+    let held_out: Vec<plasticity_lab::EvaluationExample> = HELD_OUT_TRACE
+        .iter()
+        .map(|stimuli| plasticity_lab::EvaluationExample {
+            stimuli: stimuli.to_vec(),
         })
         .collect();
     let mut rng = StdRng::seed_from_u64(EVAL_SEED);

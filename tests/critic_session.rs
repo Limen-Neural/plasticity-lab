@@ -141,7 +141,7 @@ fn train_step_from_critic_applies_the_converted_vector_and_steps() {
 
 #[test]
 fn frozen_evaluation_preserves_learned_plasticity_on_a_separate_instance() {
-    let (trained, _, _) = critic_driven_session(SEED);
+    let (trained, ..) = critic_driven_session(SEED);
 
     let summary = frozen_readout(&trained).expect("frozen evaluation");
 

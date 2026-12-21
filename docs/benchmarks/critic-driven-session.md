@@ -32,9 +32,10 @@ repository (no external data):
   ..Default::default() }`.
 
 Fixture revision: introduced in the commit that added this record; the pinned
-constants in `tests/critic_session.rs` and
-`examples/critic_driven_session.rs` must move together. When the LIM-1189
-harness lands, swap this interim trace for the harness fixture and re-record.
+constants live in `examples/critic_driven_session/fixture.rs` (shared by the
+example and `tests/critic_session.rs` via `#[path]` include) and must move
+together. When the LIM-1189 harness lands, swap this interim trace for the
+harness fixture and re-record.
 
 ## What the qualification demonstrates
 

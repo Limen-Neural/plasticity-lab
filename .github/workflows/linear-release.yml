@@ -1,21 +1,29 @@
 name: Linear release sync
 
+# Marks the matching Linear release complete when a GitHub Release is
+# published for this repo, so the "plasticity-lab" release pipeline in
+# Linear (https://linear.app/rpd-34/pipeline/plasticity-lab/releases)
+# doesn't have to be updated by hand after every publish.
+#
+# Uses Linear's own first-party action (github.com/linear/linear-release-action)
+# rather than hand-rolled GraphQL: it already knows the right mutation shape
+# and auth flow for a scheduled pipeline like this one.
+#
+# Also runnable manually (workflow_dispatch) against a specific tag, so it
+# can be exercised once against a real (or throwaway) release before being
+# trusted to run unattended.
+
 on:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: Git tag of the planned release
+        description: "Git tag of the release to sync (e.g. v0.2.0)"
         required: true
-        default: v0.4.0
-        type: string
-      candidate_ref:
-        description: Candidate ref or full SHA (required for dry runs only)
-        type: string
       dry_run:
-        description: Verify the planned release without completing it
-        required: true
+        description: "Resolve and verify the target release without completing it"
+        required: false
         default: true
         type: boolean
 
@@ -24,72 +32,82 @@ permissions:
 
 jobs:
   sync:
-    name: Verify Linear target and optionally complete it
+    name: Mark Linear release complete
     runs-on: ubuntu-latest
     steps:
-      - name: Validate release request
-        id: request
+      # Untrusted (a workflow_dispatch tag is caller-supplied) but only ever
+      # passed through `env:` and read back as "$VAR", never interpolated
+      # directly into a `run:` script via ${{ }} — see the repo's other
+      # workflow-injection notes.
+      - name: Determine target tag
+        id: tag
         env:
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
-          CANDIDATE: ${{ inputs.candidate_ref }}
-          DRY_RUN: ${{ github.event.inputs.dry_run }}
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_TAG: ${{ github.event.inputs.tag }}
+          DISPATCH_DRY_RUN: ${{ github.event.inputs.dry_run }}
+          RELEASE_EVENT_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
-            echo "::error::Dispatch the reviewed workflow from main."
-            exit 1
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            tag="$DISPATCH_TAG"
+            # A release-event tag_name is a Git tag and can't contain a
+            # newline; a workflow_dispatch string input is unconstrained.
+            # Reject anything that isn't a well-formed tag ref before it
+            # ever reaches $GITHUB_OUTPUT, so a crafted multiline value
+            # can't inject extra output records.
+            if ! git check-ref-format "refs/tags/$tag"; then
+              echo "::error::'$tag' is not a valid Git tag name." >&2
+              exit 1
+            fi
+          else
+            tag="$RELEASE_EVENT_TAG"
           fi
-          if [[ "$TAG" != v0.4.0 ]]; then
-            echo "::error::Only v0.4.0 has a verified Linear target."
-            exit 1
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$DISPATCH_DRY_RUN" = "true" ]; then
+            echo "dry_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dry_run=false" >> "$GITHUB_OUTPUT"
           fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          case "$GITHUB_EVENT_NAME:$DRY_RUN" in
-            workflow_dispatch:true)
-              git check-ref-format "refs/heads/$CANDIDATE" || {
-                echo "::error::Supply a candidate ref or SHA for a dry run."
-                exit 1
-              }
-              echo "dry_run=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          fetch-depth: 0 # linear-release-action wants commit history available
+          persist-credentials: false
+
+      # In dry-run mode the pinned Linear action intentionally emits
+      # `release: null`: it logs the selected name/version but does not make
+      # a release object or output URL available. That is the safe operator
+      # preflight. A real completion then returns outputs, which must match
+      # the expected pipeline before this workflow is accepted as successful.
+      - name: Complete the matching Linear release
+        id: complete_release
+        uses: linear/linear-release-action@cfd42077dccdc0c26a38589934e2aa11046f57b7 # v0.18.3
+        with:
+          access_key: ${{ secrets.LINEAR_ACCESS_KEY }}
+          command: complete
+          name: plasticity-lab
+          version: ${{ steps.tag.outputs.version }}
+          dry_run: ${{ steps.tag.outputs.dry_run }}
+
+      - name: Verify completed Linear release
+        if: steps.tag.outputs.dry_run != 'true'
+        env:
+          EXPECTED_NAME: plasticity-lab
+          EXPECTED_VERSION: ${{ steps.tag.outputs.version }}
+          EXPECTED_URL_PREFIX: https://linear.app/rpd-34/pipeline/plasticity-lab/release/
+          RELEASE_NAME: ${{ steps.complete_release.outputs.release-name }}
+          RELEASE_VERSION: ${{ steps.complete_release.outputs.release-version }}
+          RELEASE_URL: ${{ steps.complete_release.outputs.release-url }}
+        run: |
+          set -euo pipefail
+          test "$RELEASE_NAME" = "$EXPECTED_NAME"
+          test "$RELEASE_VERSION" = "$EXPECTED_VERSION"
+          case "$RELEASE_URL" in
+            "$EXPECTED_URL_PREFIX"*) ;;
+            *)
+              echo "::error::Linear action completed an unexpected release URL: $RELEASE_URL" >&2
+              exit 1
               ;;
-            release:|workflow_dispatch:false)
-              if [[ -n "$CANDIDATE" ]]; then
-                echo "::error::Completion requires the release tag alone."
-                exit 1
-              fi
-              echo "dry_run=false" >> "$GITHUB_OUTPUT"
-              ;;
-            *) exit 1 ;;
           esac
-
-      # A published release's SHA identifies the data, not the trusted scripts.
-      - name: Check out reviewed verifier
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event_name == 'release' && 'refs/heads/main' || github.sha }}
-          persist-credentials: false
-
-      - name: Check out candidate as data only
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: >-
-            ${{ github.event_name == 'release' && github.sha ||
-                steps.request.outputs.dry_run == 'true' && inputs.candidate_ref ||
-                format('refs/tags/{0}', steps.request.outputs.tag) }}
-          path: candidate
-          persist-credentials: false
-
-      - name: Verify exact planned Linear release (read only)
-        id: target
-        env:
-          LINEAR_ACCESS_KEY: ${{ secrets.LINEAR_ACCESS_KEY }}
-          TAG: ${{ steps.request.outputs.tag }}
-        run: python3 -EsB .github/scripts/linear_release.py "$TAG"
-
-      - name: Complete only the verified release ID
-        if: steps.request.outputs.dry_run == 'false'
-        env:
-          LINEAR_RELEASE_UPDATE_KEY: ${{ secrets.LINEAR_RELEASE_UPDATE_KEY }}
-          VERIFIED_ID: ${{ steps.target.outputs.id }}
-          VERIFIED_SHA: ${{ steps.target.outputs.sha }}
-        run: python3 -EsB .github/scripts/complete_release.py

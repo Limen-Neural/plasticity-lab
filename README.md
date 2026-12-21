@@ -167,11 +167,15 @@ To pull in `limbic-critic` as an optional dep and enable the critic → neuromod
 # Registry examples for 0.4.0 after publication
 # Core only (recommended first step)
 plasticity-lab = "0.4.0"
+```
 
+```toml
 # With the critic bridge
 plasticity-lab = { version = "0.4.0", features = ["critic"] }
 limbic-critic = "0.4"
+```
 
+```toml
 # In a browser or Web Worker (combine with `critic` when needed)
 plasticity-lab = { version = "0.4.0", features = ["wasm-js"] }
 ```

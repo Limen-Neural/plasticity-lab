@@ -7,6 +7,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.4.0] - Unpublished
+
 ### Dependencies
 
 - Use registry `neuromod 0.8.0` and optional `limbic-critic 0.4.0`. The critic

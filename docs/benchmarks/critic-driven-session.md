@@ -39,17 +39,27 @@ harness lands, swap this interim trace for the harness fixture and re-record.
 ## What the qualification demonstrates
 
 1. A real `TDCritic` produces the pinned `ModulatorVector`s from the
-   deterministic observation sequence (regression baseline against silent
-   mapping changes in `limbic-critic`).
+   deterministic observation sequence within `1e-6` (regression baseline
+   against silent mapping changes in `limbic-critic`).
 2. The critic-driven session (bridge `to_neuromodulators` +
-   `train_step_with_modulators_and_rng`) and the explicit-modulator path
-   (literal `NeuroModulators`, same seeded API) run from the same initial
-   network state, stimulus trace, and RNG stream agree per-tick on spike
-   indices and bitwise on the final network state, including weight updates
-   (0.5 → ~0.37/0.29/0.32 on the trained weights) and threshold drift.
-3. The `train_step_from_critic` entry point steps with deterministic input,
+   `train_step_with_modulators_and_rng`) replays **bitwise** through the
+   explicit-modulator path from the same initial network state and RNG
+   stream, with the same converted vector values copied field-by-field into
+   `NeuroModulators`. This proves the seeded explicit-modulator API is
+   deterministic and the bridge mapping is 1:1, independent of platform
+   rounding.
+3. The pinned decimal baseline tracks the live critic within `1e-6` on every
+   platform. `f32::tanh` is platform libm and differs in the last ulp across
+   CI targets, so comparing the decimal literals bitwise against the live
+   critic — or running the explicit path from the decimal literals while
+   requiring bitwise state equality — is not a portable assertion. The
+   original revision of this record required exactly that and failed the
+   three-OS and MSRV CI jobs on the first push; the comparison was
+   redesigned as in points 2–3 and per-tick spike indices still matched the
+   critic path on every platform either way.
+4. The `train_step_from_critic` entry point steps with deterministic input,
    installs the converted modulators, and drives real plasticity.
-4. Frozen evaluation (`run_eval_with_rng`) on a separate network instance
+5. Frozen evaluation (`run_eval_with_rng`) on a separate network instance
    restored from the trained checkpoint preserves every plasticity bit
    (modulators, R-STDP config, thresholds, decay, weights, eligibility
    traces) across held-out steps while advancing runtime dynamics.
@@ -80,6 +90,20 @@ The example's per-tick spike indices, weight updates, and frozen-evaluation
 summary were identical on 1.100.1 and 1.88.0 (final weights
 `[[0.3701166, 0.36966565, 0.3421944, 0.28716806, 0.31509933, 0.31575593]; 2]`,
 frozen readout 4 steps / 8 spikes, plasticity preserved).
+
+## First-push CI finding and comparison redesign
+
+The first pushed revision compared the critic path bitwise against an
+explicit path built from the pinned *decimal* literals. It passed locally on
+x86_64 GNU/Linux but failed `Build & Test` on all three CI operating systems
+and the MSRV job at the final bitwise assert: each platform's `f32::tanh`
+(libm) rounds at least one of the eight pinned computations one ulp away
+from the fixture-generating platform, so the live critic vectors differed
+from the decimals by up to `1e-6` while the baseline test's `1e-6` tolerance
+still passed. The comparison was redesigned (points 2–3 above): the bitwise
+replay uses the critic's actual vector values, and the decimal baseline is
+checked tolerantly. Per-tick spike indices matched on every platform both
+before and after the redesign.
 
 ## Packaged-candidate qualification
 

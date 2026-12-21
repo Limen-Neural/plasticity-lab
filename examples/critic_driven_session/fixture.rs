@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Pinned deterministic fixture shared by `examples/critic_driven_session`
+//! and `tests/critic_session.rs` (LIM-1052).
+//!
+//! The fixture is an interim, in-repo deterministic trace pending the
+//! LIM-1189 harness: a rotating three-group stimulus pattern over six
+//! channels plus a pinned sequence of critic observations. A real
+//! [`TDCritic`] converts the observations into `ModulatorVector`s and the
+//! `critic` bridge maps them onto `neuromod::NeuroModulators`.
+//!
+//! `PINNED_VECTORS` are decimal snapshots of the critic's `f32` outputs.
+//! `f32::tanh` is platform libm and may differ in the last ulp across
+//! targets, so comparisons against these literals use a `1e-6` tolerance;
+//! bitwise replay comparisons use the critic's *actual* vector values.
+//!
+//! The pinned constants are recorded in
+//! `docs/benchmarks/critic-driven-session.md`; revisit that record before
+//! changing any of them.
+
+#![allow(dead_code)]
+
+use limbic_critic::{Environment, ModulatorVector, TDCritic};
+use neuromod::{NeuroModulators, RmStdpConfig, SpikingNetwork};
+use plasticity_lab::{PlasticityTrainer, TrainingConfig, to_neuromodulators};
+use rand::{SeedableRng, rngs::StdRng};
+
+#[path = "../../tests/common/mod.rs"]
+mod common;
+
+pub use common::plasticity_bits;
+
+/// TDCritic EMA learning rate for the fixture.
+pub const ALPHA: f32 = 0.5;
+
+/// Pinned objective sequence. Serotonin reads a constant volatility and
+/// norepinephrine a constant stress (see [`PinnedObservation`]).
+pub const OBJECTIVES: [f32; 8] = [0.0, 0.5, 1.0, 1.0, 0.5, 0.0, 0.0, 0.25];
+pub const VOLATILITY: f32 = 0.1;
+pub const STRESS: f32 = 0.2;
+
+/// Pinned `ModulatorVector` channels per tick:
+/// `[dopamine, serotonin, acetylcholine, norepinephrine]`.
+///
+/// Computed once from `TDCritic::new(0.5)` over `OBJECTIVES` with
+/// `dopamine = ema.tanh()`, `acetylcholine = |td_error|.tanh()`, and the
+/// clamped auxiliary channels; these literals are the regression baseline.
+pub const PINNED_VECTORS: [[f32; 4]; 8] = [
+    [0.0, 0.1, 0.0, 0.2],
+    [0.244_918_66, 0.1, 0.462_117_17, 0.2],
+    [0.358_357_37, 0.1, 0.462_117_17, 0.2],
+    [0.185_333_19, 0.1, 0.0, 0.2],
+    [-0.154_990_72, 0.1, 0.462_117_17, 0.2],
+    [-0.316_835_02, 0.1, 0.462_117_17, 0.2],
+    [-0.162_606_18, 0.1, 0.0, 0.2],
+    [0.042_942_323, 0.1, 0.244_918_66, 0.2],
+];
+
+/// Pinned stimulus trace: two channels per group, groups rotating across six
+/// channels with decaying amplitude.
+pub const PINNED_TRACE: [[f32; 6]; 8] = [
+    [1.0, 1.0, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.8, 0.8, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.6, 0.6],
+    [0.9, 0.9, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.7, 0.7, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 0.0, 0.5, 0.5],
+    [0.8, 0.8, 0.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.6, 0.6, 0.0, 0.0],
+];
+
+/// Engine seed shared by the compared training paths.
+pub const SEED: u64 = 0xC1A7;
+
+/// Frozen-readout engine seed.
+pub const EVAL_SEED: u64 = 0xE7A1;
+
+/// One fixture observation: a static `Environment` view of tick `tick`.
+pub struct PinnedObservation {
+    pub objective: f32,
+}
+
+impl Environment for PinnedObservation {
+    fn objective(&self) -> f32 {
+        self.objective
+    }
+
+    fn volatility(&self) -> f32 {
+        VOLATILITY
+    }
+
+    fn stress(&self) -> f32 {
+        STRESS
+    }
+}
+
+/// Reads the next pinned `ModulatorVector` from a real `TDCritic`.
+pub fn next_pinned_vector(critic: &mut TDCritic, tick: usize) -> ModulatorVector {
+    critic.assess(&PinnedObservation {
+        objective: OBJECTIVES[tick],
+    })
+}
+
+/// Builds the pinned initial state: two LIF neurons, six channels,
+/// equal-share weights.
+pub fn initial_network() -> SpikingNetwork {
+    let mut network = SpikingNetwork::with_dimensions(2, 0, 6);
+    network.set_rm_stdp_config(RmStdpConfig {
+        tau_eligibility: 100.0,
+        reward_lr: 8.0,
+        ..RmStdpConfig::default()
+    });
+    for neuron in &mut network.neurons {
+        neuron.weights.fill(0.5);
+        neuron.threshold = 0.12;
+    }
+    network
+}
+
+/// Copies a `ModulatorVector`'s channels into `NeuroModulators` without the
+/// bridge. The bitwise comparison path uses this so equality tests the
+/// bridge mapping itself, not platform transcendental rounding.
+pub fn explicit_modulators(vector: &ModulatorVector) -> NeuroModulators {
+    NeuroModulators {
+        dopamine: vector.dopamine,
+        serotonin: vector.serotonin,
+        acetylcholine: vector.acetylcholine,
+        norepinephrine: vector.norepinephrine,
+    }
+}
+
+/// Replays the whole pinned trace through a real `TDCritic` and the bridge,
+/// stepping with the seeded explicit-modulator API.
+///
+/// Returns the trained network, the per-tick spike indices, and the actual
+/// critic vectors (bitwise comparisons must use these, not the decimal
+/// baseline — see the module documentation).
+pub fn critic_driven_session(seed: u64) -> (SpikingNetwork, Vec<Vec<usize>>, Vec<ModulatorVector>) {
+    let mut critic = TDCritic::new(ALPHA).expect("alpha in (0, 1]");
+    let mut network = initial_network();
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
+    let mut spikes_per_tick = Vec::with_capacity(PINNED_TRACE.len());
+    let mut vectors = Vec::with_capacity(PINNED_TRACE.len());
+
+    for (tick, stimuli) in PINNED_TRACE.iter().enumerate() {
+        let vector = next_pinned_vector(&mut critic, tick);
+        let spikes = trainer
+            .train_step_with_modulators_and_rng(
+                &mut network,
+                stimuli,
+                &to_neuromodulators(&vector),
+                &mut rng,
+            )
+            .expect("critic-driven step");
+        spikes_per_tick.push(spikes);
+        vectors.push(vector);
+    }
+    (network, spikes_per_tick, vectors)
+}
+
+/// Runs one frozen held-out readout over the first four trace ticks on a
+/// checkpoint-restored instance of `trained`, asserting the learned
+/// plasticity state is preserved bit-for-bit. Returns the evaluation summary.
+pub fn frozen_readout(
+    trained: &SpikingNetwork,
+) -> Result<plasticity_lab::EvaluationSummary, plasticity_lab::TrainerError> {
+    let checkpoint = serde_json::to_vec(trained).expect("training checkpoint");
+    let before_bits = plasticity_bits(trained);
+
+    let mut evaluation: SpikingNetwork =
+        serde_json::from_slice(&checkpoint).expect("checkpoint restore");
+    // Start the readout with fresh runtime: reset clears traces/modulators,
+    // then restore the checkpoint's persistent plasticity state bit-for-bit.
+    evaluation.reset();
+    evaluation.modulators = trained.modulators;
+    for (target, source) in evaluation.neurons.iter_mut().zip(&trained.neurons) {
+        target.eligibility.clone_from(&source.eligibility);
+    }
+    assert_eq!(
+        plasticity_bits(&evaluation),
+        before_bits,
+        "restored instance must carry the learned plasticity state"
+    );
+    let step_before_eval = evaluation.global_step;
+
+    let held_out: Vec<plasticity_lab::EvaluationExample> = (0..4)
+        .map(|tick| plasticity_lab::EvaluationExample {
+            stimuli: PINNED_TRACE[tick].to_vec(),
+        })
+        .collect();
+    let mut rng = StdRng::seed_from_u64(EVAL_SEED);
+    let summary = PlasticityTrainer::new(TrainingConfig::default()).run_eval_with_rng(
+        &mut evaluation,
+        &held_out,
+        &NeuroModulators::default(),
+        &mut rng,
+    )?;
+
+    assert_eq!(summary.steps_processed, held_out.len());
+    assert!(summary.total_spikes > 0, "readout must expose spikes");
+    assert_eq!(
+        plasticity_bits(&evaluation),
+        before_bits,
+        "frozen evaluation must preserve the learned plasticity bit-for-bit"
+    );
+    assert_eq!(
+        evaluation.global_step,
+        step_before_eval + held_out.len() as i64
+    );
+    Ok(summary)
+}

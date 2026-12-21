@@ -123,10 +123,13 @@ else
 fi
 ```
 
-Before publishing, inspect the [planned Linear release](https://linear.app/rpd-34/pipeline/plasticity-lab/release/plasticity-lab-40583545416f)
-and confirm that it belongs to the plasticity-lab pipeline and targets version
-0.4.0. Publishing the GitHub Release triggers the Linear release sync workflow
-using the repository's `LINEAR_ACCESS_KEY`.
+For v0.4.0, check the [plasticity-lab pipeline](https://linear.app/rpd-34/pipeline/plasticity-lab/releases)
+for version `0.4.0` records, including archived records. Require exactly one
+match and confirm that it is unarchived, in Planned, and matches the
+[planned record](https://linear.app/rpd-34/pipeline/plasticity-lab/release/plasticity-lab-40583545416f)
+(ID `ab632a08-00ba-4aed-8926-899ec94a96b7`). Stop on any discrepancy.
+The GitHub Release publication triggers the existing Linear sync, which
+authenticates at that point and selects the release by tag version.
 
 Before publishing, return to the original clean checkout and verify that the
 **qualified commit** has not moved locally or on `origin/main`:
@@ -153,4 +156,6 @@ then repeat step 5 using the exact newly published `release_version` from
 crates.io in place of the local path. Keep the sibling requirements from the
 qualified candidate. After publication succeeds, record the actual publication
 date in the changelog. Create the GitHub
-Release for the tag and verify the Linear release sync succeeds.
+Release for the tag. Check the sync result and open the exact Linear record
+linked above to confirm its status is Released. Investigate a sync failure or
+an unexpected record before retrying.

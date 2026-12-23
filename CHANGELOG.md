@@ -10,7 +10,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 ### Added
 
 - Critic-driven session qualification for the optional `critic` feature
-  (LIM-1052): runnable example `examples/critic_driven_session.rs` and
+  (LIM-1052): runnable example `examples/critic_driven_session/` and
   regression coverage `tests/critic_session.rs` drive a real `TDCritic` over
   a pinned deterministic trace, compare the critic-driven session bitwise
   against the seeded explicit-modulator path, exercise

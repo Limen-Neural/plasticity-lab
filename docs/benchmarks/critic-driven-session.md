@@ -4,7 +4,7 @@ This record preserves the fixture, dependency versions, and results for the
 [LIM-1052](https://linear.app/rpd-34/issue/LIM-1052/testintegration-validate-critic-driven-plasticity-lab)
 integration qualification of the optional `critic` feature in
 plasticity-lab 0.4.0. The runnable artifacts are
-`examples/critic_driven_session.rs` (demonstration) and
+`examples/critic_driven_session/` (demonstration) and
 `tests/critic_session.rs` (regression coverage, `critic` feature only).
 
 ## Fixture
@@ -116,7 +116,7 @@ Run from the clean qualified commit (see `RELEASE.md` steps 3–5):
 
 | Check | Result |
 | --- | --- |
-| `cargo package --locked --list --all-features` | pass; `examples/critic_driven_session.rs` and `tests/critic_session.rs` included |
+| `cargo package --locked --list --all-features` | pass; `examples/critic_driven_session/` and `tests/critic_session.rs` included |
 | `cargo package --locked --all-features` | pass |
 | `cargo publish --dry-run --locked --all-features` | pass |
 | extracted-archive `cargo test --locked` / `--all-features` | pass |

@@ -168,7 +168,7 @@ pub fn critic_driven_session(seed: u64) -> (SpikingNetwork, Vec<Vec<usize>>, Vec
     (network, spikes_per_tick, vectors)
 }
 
-/// Runs one frozen held-out readout over the first four trace ticks on a
+/// Runs one frozen held-out readout over `HELD_OUT_TRACE` on a
 /// checkpoint-restored instance of `trained`, asserting the learned
 /// plasticity state is preserved bit-for-bit. Returns the evaluation summary.
 pub fn frozen_readout(

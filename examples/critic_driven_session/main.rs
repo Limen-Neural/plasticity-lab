@@ -145,10 +145,14 @@ fn entry_point_demo() -> Result<(), Box<dyn Error>> {
     let spikes = trainer.train_step_from_critic(&mut network, &PINNED_TRACE[2], &vector)?;
     assert!(spikes.iter().all(|&index| index < network.neurons.len()));
     assert_eq!(network.global_step, 1);
-    assert_ne!(
-        plasticity_bits(&network),
-        plasticity_bits(&initial_network()),
-        "entry point must drive plasticity, not just dynamics"
+    let initial = initial_network();
+    assert!(
+        network
+            .neurons
+            .iter()
+            .zip(&initial.neurons)
+            .any(|(stepped, start)| stepped.weights != start.weights),
+        "train_step_from_critic must drive plasticity, not just dynamics"
     );
     println!("train_step_from_critic spikes: {spikes:?}");
     Ok(())

@@ -147,9 +147,13 @@ CI runs for this qualification (GitHub Actions,
 | `9be4d51` (first-push findings addressed) | [50924643927](https://github.com/Limen-Neural/plasticity-lab/actions/runs/50924643927) | all 18 checks green (ubuntu, macOS, windows, MSRV, browser WASM, SonarCloud, CodeScene, CodeRabbit, cubic, qlty, DeepSource, Codacy, Codecov) |
 | `177ac19` (code-qualified head: renormalization control, checkpoint fidelity, unified bit snapshot) | [51239832825](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51239832825) | ubuntu, windows, MSRV, and browser WASM green; the macOS job was **cancelled before any steps ran** (runner-acquisition error), so macOS is *unverified for `177ac19` in that run* — the `9be4d51` macOS job predates the new checks and cannot substitute for them |
 | `fd2dbd4` (record-only edit of this file) | [51242309636](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51242309636) | all 18 checks green **including macOS**, which therefore ran the full strengthened suite (the `177ac19` checks) — the successful macOS evidence for those checks |
+| `867f868` (entry-point stimulus-consumption strengthening) | [51245512447](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51245512447) | ubuntu, windows, MSRV, and browser WASM green; the macOS job was again **cancelled before any steps ran** (the same hosted-runner capacity issue), so macOS verification of the entry-point strengthening is still pending a healthy macOS runner — the strengthened assertions were verified locally on Linux (1.100.1 and 1.88.0) and in the extracted archive and consumer crate |
 
-Commits after `fd2dbd4` touch this record only; their CI runs are linked from
-the PR's Checks tab.
+GitHub's macOS arm64 hosted runners were repeatedly unavailable during this
+qualification (the two cancellations above are runner-capacity events, not
+test failures). Later commits to this record are record-only; every run is
+linked from the PR's Checks tab, and re-running a failed macOS job from the
+Checks tab is the maintainer's one-click remedy.
 
 The example's per-tick spike indices, weight updates, and frozen-evaluation
 summary were identical on 1.100.1 and 1.88.0. With renormalization disabled,

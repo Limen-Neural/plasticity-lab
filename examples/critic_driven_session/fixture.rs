@@ -111,12 +111,18 @@ pub fn next_pinned_vector(critic: &mut TDCritic, tick: usize) -> ModulatorVector
 }
 
 /// Builds the pinned initial state: two LIF neurons, six channels,
-/// equal-share weights.
+/// equal-share weights. Per-step L1 renormalization is disabled so the
+/// only thing that can move a weight is reward-modulated STDP
+/// (`apply_stdp` updates weights only when dopamine exceeds its
+/// rewarding threshold); a zero-dopamine control therefore keeps every
+/// weight bit-identical, which makes the session weight checks
+/// discriminative.
 pub fn initial_network() -> SpikingNetwork {
     let mut network = SpikingNetwork::with_dimensions(2, 0, 6);
     network.set_rm_stdp_config(RmStdpConfig {
         tau_eligibility: 100.0,
         reward_lr: 8.0,
+        renormalize_weights: false,
         ..RmStdpConfig::default()
     });
     for neuron in &mut network.neurons {
@@ -136,6 +142,37 @@ pub fn explicit_modulators(vector: &ModulatorVector) -> NeuroModulators {
         acetylcholine: vector.acetylcholine,
         norepinephrine: vector.norepinephrine,
     }
+}
+
+/// Runs a zero-dopamine control over the same pinned trace and RNG seed as
+/// [`critic_driven_session`]: identical critic vectors with dopamine forced
+/// to zero. With per-step renormalization disabled, nothing may move a
+/// weight, so the control proves that any weight change in the critic
+/// session comes from reward-modulated STDP, not normalization. Returns the
+/// control network.
+pub fn zero_dopamine_control_session(seed: u64) -> SpikingNetwork {
+    let mut critic = TDCritic::new(ALPHA).expect("alpha in (0, 1]");
+    let mut network = initial_network();
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
+
+    for (tick, stimuli) in PINNED_TRACE.iter().enumerate() {
+        let mut modulators = explicit_modulators(&next_pinned_vector(&mut critic, tick));
+        modulators.dopamine = 0.0;
+        trainer
+            .train_step_with_modulators_and_rng(&mut network, stimuli, &modulators, &mut rng)
+            .expect("zero-dopamine control step");
+    }
+    network
+}
+
+/// Per-neuron weight rows as raw bits, for exact weight comparisons.
+pub fn weight_bits(network: &SpikingNetwork) -> Vec<Vec<u32>> {
+    network
+        .neurons
+        .iter()
+        .map(|neuron| neuron.weights.iter().map(|w| w.to_bits()).collect())
+        .collect()
 }
 
 /// Replays the whole pinned trace through a real `TDCritic` and the bridge,
@@ -179,12 +216,32 @@ pub fn frozen_readout(
 
     let mut evaluation: SpikingNetwork =
         serde_json::from_slice(&checkpoint).expect("checkpoint restore");
-    // Start the readout with fresh runtime: reset clears traces/modulators,
-    // then restore the checkpoint's persistent plasticity state bit-for-bit.
+    // Checkpoint fidelity first: the deserialized instance must already
+    // carry the trained plasticity state before anything resets it, so a
+    // serialization defect surfaces here instead of being masked by values
+    // copied from `trained`.
+    assert_eq!(
+        plasticity_bits(&evaluation),
+        before_bits,
+        "deserialized checkpoint must match the trained plasticity state"
+    );
+    assert_eq!(
+        evaluation.global_step, trained.global_step,
+        "deserialized checkpoint must match the trained step counter"
+    );
+
+    // Snapshot the deserialized instance's own persistent state, reset the
+    // runtime, and restore from that snapshot — never from `trained`.
+    let restored_modulators = evaluation.modulators;
+    let restored_eligibility: Vec<Vec<neuromod::EligibilityTrace>> = evaluation
+        .neurons
+        .iter()
+        .map(|neuron| neuron.eligibility.clone())
+        .collect();
     evaluation.reset();
-    evaluation.modulators = trained.modulators;
-    for (target, source) in evaluation.neurons.iter_mut().zip(&trained.neurons) {
-        target.eligibility.clone_from(&source.eligibility);
+    evaluation.modulators = restored_modulators;
+    for (target, source) in evaluation.neurons.iter_mut().zip(&restored_eligibility) {
+        target.eligibility.clone_from(source);
     }
     assert_eq!(
         plasticity_bits(&evaluation),

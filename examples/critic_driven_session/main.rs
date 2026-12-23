@@ -2,8 +2,8 @@
 
 //! Critic-driven training session over a pinned deterministic trace (LIM-1052).
 //!
-//! A real [`TDCritic`] converts a pinned sequence of observations into
-//! [`ModulatorVector`]s, the `critic` bridge maps them onto
+//! A real `TDCritic` converts a pinned sequence of observations into
+//! `ModulatorVector`s, the `critic` bridge maps them onto
 //! `neuromod::NeuroModulators`, and [`PlasticityTrainer`] drives a training
 //! session with them:
 //!
@@ -13,7 +13,9 @@
 //! 2. the pinned decimal vector baseline is checked against the live critic
 //!    within `1e-6` (platform `tanh` may differ in the last ulp);
 //! 3. the `train_step_from_critic` entry point steps with a deterministic
-//!    critic vector;
+//!    critic vector; its spike sampling comes from neuromod's thread-local
+//!    RNG, so the plasticity proof is made deterministic by preconditioned
+//!    eligibility traces;
 //! 4. frozen evaluation (`run_eval_with_rng`) runs on a separate network
 //!    instance and must preserve the learned plasticity state bit-for-bit.
 //!
@@ -67,7 +69,9 @@ fn critic_session_report() -> (SpikingNetwork, Vec<limbic_critic::ModulatorVecto
 }
 
 /// The session must actually learn: weights and thresholds drift from the
-/// pinned start through critic dopamine driving R-STDP.
+/// pinned start. The fixture disables per-step renormalization, so a weight
+/// can only move through reward-modulated STDP — the drift is attributable
+/// to critic dopamine, not normalization.
 fn assert_learning(trained: &SpikingNetwork) {
     let initial = initial_network();
     assert!(
@@ -132,7 +136,11 @@ fn replay_through_explicit_modulators(
 
 /// One step through `train_step_from_critic` with deterministic input: a
 /// fresh critic advanced to tick 2, so the vector is the pinned one (the
-/// session critic has already consumed the whole trace).
+/// session critic has already consumed the whole trace). The step samples
+/// its input spikes from neuromod's thread-local RNG, so the spike indices
+/// printed here vary run to run; the weight-drift proof below is made
+/// deterministic by preconditioned eligibility traces (nonzero before the
+/// step, converted under dopamine by a deterministic decay + update).
 fn entry_point_demo() -> Result<(), Box<dyn Error>> {
     let mut critic = TDCritic::new(ALPHA)?;
     let mut vector = limbic_critic::ModulatorVector::default();
@@ -142,6 +150,11 @@ fn entry_point_demo() -> Result<(), Box<dyn Error>> {
 
     let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
     let mut network = initial_network();
+    for neuron in &mut network.neurons {
+        for trace in &mut neuron.eligibility {
+            trace.value = 0.5;
+        }
+    }
     let spikes = trainer.train_step_from_critic(&mut network, &PINNED_TRACE[2], &vector)?;
     assert!(spikes.iter().all(|&index| index < network.neurons.len()));
     assert_eq!(network.global_step, 1);

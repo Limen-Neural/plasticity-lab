@@ -29,7 +29,8 @@ use rand::{SeedableRng, rngs::StdRng};
 
 use fixture::{
     ALPHA, PINNED_TRACE, PINNED_VECTORS, SEED, critic_driven_session, explicit_modulators,
-    frozen_readout, initial_network, next_pinned_vector, plasticity_bits,
+    frozen_readout, initial_network, next_pinned_vector, plasticity_bits, weight_bits,
+    zero_dopamine_control_session,
 };
 
 #[test]
@@ -87,7 +88,11 @@ fn critic_driven_session_replays_bitwise_through_the_explicit_modulator_path() {
     );
 
     // The sessions actually learned: weights and thresholds drifted from the
-    // pinned start through critic dopamine driving R-STDP.
+    // pinned start. With per-step renormalization disabled in the fixture,
+    // a weight can only move through reward-modulated STDP
+    // (`apply_stdp` requires dopamine above its rewarding threshold), so the
+    // weight assertion is discriminative; the zero-dopamine control in
+    // `critic_reward_not_renormalization_drives_the_weight_updates` proves it.
     let initial = initial_network();
     assert!(
         critic_network
@@ -108,10 +113,53 @@ fn critic_driven_session_replays_bitwise_through_the_explicit_modulator_path() {
 }
 
 #[test]
+fn critic_reward_not_renormalization_drives_the_weight_updates() {
+    // Control: the same pinned trace, seed, and critic vectors with dopamine
+    // forced to zero. The fixture disables per-step renormalization, so
+    // `apply_stdp` never calls `apply_weight_delta` — every weight must stay
+    // bit-identical to the pinned start.
+    let control = zero_dopamine_control_session(SEED);
+    assert_eq!(
+        weight_bits(&control),
+        weight_bits(&initial_network()),
+        "zero-dopamine control moved a weight: normalization or another \
+         non-reward path is mutating weights"
+    );
+
+    // Discriminated session: the full critic drive on the identical fixture.
+    // Any weight difference is therefore attributable to critic dopamine
+    // driving R-STDP, not to normalization.
+    let (critic_network, ..) = critic_driven_session(SEED);
+    let control_bits = weight_bits(&control);
+    assert_ne!(
+        weight_bits(&critic_network),
+        control_bits,
+        "critic dopamine produced no weight change beyond the control"
+    );
+    assert_eq!(
+        weight_bits(&initial_network()),
+        control_bits,
+        "pinned start and control must share identical weights"
+    );
+}
+
+#[test]
 fn train_step_from_critic_applies_the_converted_vector_and_steps() {
     let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
     let mut network = initial_network();
     let vector = ModulatorVector::new(0.4, 0.1, 0.5, 0.2);
+
+    // The entry point consumes neuromod's thread-local RNG for Bernoulli
+    // input encoding, so this step's spike sampling is not reproducible.
+    // The plasticity outcome is made deterministic instead: preconditioned
+    // eligibility traces are nonzero before the step, and `apply_stdp`
+    // converts any nonzero trace under dopamine through a deterministic
+    // decay + update, independent of which input spikes fire.
+    for neuron in &mut network.neurons {
+        for trace in &mut neuron.eligibility {
+            trace.value = 0.5;
+        }
+    }
 
     let spikes = trainer
         .train_step_from_critic(&mut network, &PINNED_TRACE[0], &vector)
@@ -127,14 +175,15 @@ fn train_step_from_critic_applies_the_converted_vector_and_steps() {
     assert!((network.modulators.acetylcholine - 0.5).abs() < 1e-6);
     assert!((network.modulators.norepinephrine - 0.2).abs() < 1e-6);
 
-    // The entry point drives real plasticity, not just dynamics.
+    // The entry point drives real plasticity, not just dynamics: weights
+    // moved deterministically via the preconditioned traces (renormalization
+    // is disabled, so only dopamine-driven R-STDP can move them). Thresholds
+    // and decay are retuned by the step's acetylcholine and are asserted
+    // nowhere here; the deterministic plasticity claim is about weights.
     let initial = initial_network();
-    assert!(
-        network
-            .neurons
-            .iter()
-            .zip(&initial.neurons)
-            .any(|(stepped, start)| stepped.weights != start.weights),
+    assert_ne!(
+        weight_bits(&network),
+        weight_bits(&initial),
         "train_step_from_critic produced no weight updates"
     );
 }

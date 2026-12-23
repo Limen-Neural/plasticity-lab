@@ -6,53 +6,12 @@ use plasticity_lab::{
 };
 use rand::{RngExt as _, SeedableRng, rngs::StdRng};
 
-#[derive(Debug, PartialEq, Eq)]
-struct PlasticityBits {
-    modulators: [u32; 4],
-    stdp_config: [u32; 4],
-    neurons: Vec<NeuronPlasticityBits>,
-}
+#[path = "../examples/critic_driven_session/plasticity.rs"]
+mod plasticity;
 
-#[derive(Debug, PartialEq, Eq)]
-struct NeuronPlasticityBits {
-    decay_rate: u32,
-    threshold: u32,
-    base_threshold: u32,
-    weights: Vec<u32>,
-    eligibility: Vec<[u32; 2]>,
-}
-
-fn plasticity_bits(network: &SpikingNetwork) -> PlasticityBits {
-    PlasticityBits {
-        modulators: [
-            network.modulators.dopamine.to_bits(),
-            network.modulators.serotonin.to_bits(),
-            network.modulators.acetylcholine.to_bits(),
-            network.modulators.norepinephrine.to_bits(),
-        ],
-        stdp_config: [
-            network.stdp_config.tau_eligibility.to_bits(),
-            network.stdp_config.reward_lr.to_bits(),
-            network.stdp_config.w_min.to_bits(),
-            network.stdp_config.w_max.to_bits(),
-        ],
-        neurons: network
-            .neurons
-            .iter()
-            .map(|neuron| NeuronPlasticityBits {
-                decay_rate: neuron.decay_rate.to_bits(),
-                threshold: neuron.threshold.to_bits(),
-                base_threshold: neuron.base_threshold.to_bits(),
-                weights: neuron.weights.iter().map(|value| value.to_bits()).collect(),
-                eligibility: neuron
-                    .eligibility
-                    .iter()
-                    .map(|trace| [trace.value.to_bits(), trace.tau.to_bits()])
-                    .collect(),
-            })
-            .collect(),
-    }
-}
+// One shared encoding (including the `renormalize_weights` policy bit) so
+// this suite's frozen-state checks and the critic fixture's cannot drift.
+use plasticity::plasticity_bits;
 
 fn active_network() -> SpikingNetwork {
     let mut network = SpikingNetwork::with_dimensions(4, 2, 3);

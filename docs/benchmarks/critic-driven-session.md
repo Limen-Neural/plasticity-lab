@@ -21,10 +21,10 @@ repository (no external data):
   [0.0, 0.5, 1.0, 1.0, 0.5, 0.0, 0.0, 0.25] with constant volatility 0.1
   (serotonin) and stress 0.2 (norepinephrine), read through a real
   `limbic_critic::TDCritic` with EMA learning rate `alpha = 0.5`.
-- **Pinned vectors** (`PINNED_VECTORS`): the exact
-  `ModulatorVector` channels per tick, used both as the regression baseline
-  for the critic and as the literal `NeuroModulators` for the
-  explicit-modulator comparison path.
+- **Pinned vectors** (`PINNED_VECTORS`): decimal snapshots of the critic's
+  `f32` channels per tick, used **only** as the tolerance baseline (checked
+  within `1e-6`). The bitwise replay paths use the *live* critic vectors,
+  not these decimals — see "What the qualification demonstrates".
 - **Held-out readout trace** (`HELD_OUT_TRACE`): 4 ticks of simultaneous
   cross-group activations at amplitudes and group combinations the training
   trace never presents — genuinely held-out, not a replay of training ticks.
@@ -32,7 +32,17 @@ repository (no external data):
   for the frozen readout.
 - **Network**: `SpikingNetwork::with_dimensions(2, 0, 6)`, weights 0.5,
   threshold 0.12, `RmStdpConfig { tau_eligibility: 100.0, reward_lr: 8.0,
-  ..Default::default() }`.
+  renormalize_weights: false, ..Default::default() }`. Per-step L1
+  renormalization is disabled on purpose: neuromod's normal step otherwise
+  rescales every weight row toward its L1 budget regardless of reward, so a
+  weight-drift assertion could pass without any reward-modulated STDP. With
+  the pass off, `apply_stdp` is the only code path that moves a weight, and
+  it updates only when dopamine exceeds its rewarding threshold
+  (`dopamine_lr >= 1e-6`). A zero-dopamine control session (identical
+  vectors, dopamine forced to `0.0`) must therefore keep every weight
+  bit-identical to the pinned start — the discriminating control that
+  attributes the critic session's weight changes to reward, not
+  normalization.
 
 Fixture revision: introduced in the commit that added this record; the pinned
 constants live in `examples/critic_driven_session/fixture.rs` (shared by the
@@ -52,22 +62,41 @@ harness fixture and re-record.
    `NeuroModulators`. This proves the seeded explicit-modulator API is
    deterministic and the bridge mapping is 1:1, independent of platform
    rounding.
-3. The pinned decimal baseline tracks the live critic within `1e-6` on every
+3. **Reward, not normalization, drives the weight updates.** The
+   zero-dopamine control (identical vectors, dopamine `0.0`, renormalization
+   disabled) leaves every weight bit-identical to the pinned start, while
+   the critic session under the identical fixture changes weights — the
+   change is attributable to critic dopamine driving R-STDP. The
+   plasticity-bit snapshot includes the `RmStdpConfig::renormalize_weights`
+   policy bit, so freeze and checkpoint checks also cover the
+   normalization policy itself.
+4. The pinned decimal baseline tracks the live critic within `1e-6` on every
    platform. `f32::tanh` is platform libm and differs in the last ulp across
    CI targets, so comparing the decimal literals bitwise against the live
    critic — or running the explicit path from the decimal literals while
    requiring bitwise state equality — is not a portable assertion. The
    original revision of this record required exactly that and failed the
    three-OS and MSRV CI jobs on the first push; the comparison was
-   redesigned as in points 2–3 and per-tick spike indices still matched the
-   critic path on every platform either way.
-4. The `train_step_from_critic` entry point steps with deterministic input,
-   installs the converted modulators, and drives real plasticity.
-5. Frozen evaluation (`run_eval_with_rng`) on a separate network instance
+   redesigned as in points 2 and 4 (baseline) and per-tick spike indices
+   still matched the critic path on every platform either way.
+5. The `train_step_from_critic` entry point steps with deterministic input
+   (a fresh critic advanced to the pinned tick) and installs the converted
+   modulators. Its spike sampling comes from neuromod's thread-local RNG —
+   the documented convenience path has no RNG parameter — so spike indices
+   are not replayable and are asserted only for range. The plasticity
+   outcome is made deterministic by preconditioning nonzero eligibility
+   traces before the step: `apply_stdp`'s decay + dopamine-driven update
+   then moves weights regardless of which input spikes fire.
+6. Frozen evaluation (`run_eval_with_rng`) on a separate network instance
    restored from the trained checkpoint preserves every plasticity bit
-   (modulators, R-STDP config, thresholds, decay, weights, eligibility
-   traces) across held-out steps (the `HELD_OUT_TRACE` cross-group patterns)
-   while advancing runtime dynamics.
+   (modulators, R-STDP config including the normalization policy bit,
+   thresholds, decay, weights, eligibility traces) across held-out steps
+   (the `HELD_OUT_TRACE` cross-group patterns) while advancing runtime
+   dynamics. The deserialized instance is verified against the trained state
+   *before* the reset, and the reset restores the deserialized instance's
+   own modulators and eligibility traces — a serialization defect surfaces
+   as a failed fidelity check instead of being masked by values copied from
+   the trained network.
 
 ## Environment and results
 
@@ -85,16 +114,48 @@ Commands and outcomes (both toolchains, locked, unchanged `Cargo.lock`):
 | Check | 1.100.1 | 1.88.0 |
 | --- | --- | --- |
 | `cargo test --locked` | pass | pass |
-| `cargo test --locked --all-features` | pass (4 new `critic_session` tests) | pass (4 new `critic_session` tests) |
+| `cargo test --locked --all-features` | pass (5 `critic_session` tests, incl. the zero-dopamine control) | pass (5 `critic_session` tests) |
 | `cargo run --locked --all-features --example critic_driven_session` | pass | pass, identical output |
 | `cargo fmt --check` | pass | — |
 | `cargo clippy --locked --all-targets --all-features -- -D warnings` | pass | — |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --all-features` | pass | — |
 
+The `—` cells are deliberate: fmt, clippy, and rustdoc are development-toolchain
+checks and were not run under the MSRV toolchain; the MSRV gate is the locked
+default and all-feature test suites, which pass.
+
+## Evidence pointers
+
+- **Immutable evidence for this qualification:** this record and the PR diff
+  at the qualified commit. The per-tick tables and weight snapshots below
+  were captured at the recorded commits and are not updated retroactively.
+- **Evolving pointer:** the README links this record via
+  `blob/main/docs/benchmarks/critic-driven-session.md`, which intentionally
+  tracks `main`. Readers reproducing this exact qualification should use the
+  record at the qualified commit SHA, not `main`.
+- **CI evidence:** recorded per revision below; hosted CI (ubuntu, macOS,
+  windows, MSRV, browser WASM, and the quality/check bots) runs the same
+  locked commands.
+
+CI runs for this qualification (GitHub Actions,
+`Limen-Neural/plasticity-lab`):
+
+| Revision | Run | Outcome |
+| --- | --- | --- |
+| `d7fccef` (first push; decimal-literal bitwise comparison) | [50921311484](https://github.com/Limen-Neural/plasticity-lab/actions/runs/50921311484) | `Build & Test` failed on ubuntu/macos/windows and `MSRV` at the final bitwise assert; browser WASM passed |
+| `e4b9d8e`/`9be4d51` (redesigned comparison, held-out readout) | [50922604840](https://github.com/Limen-Neural/plasticity-lab/actions/runs/50922604840) | all 18 checks green on `9be4d51` (ubuntu, macOS, windows, MSRV, browser WASM, SonarCloud, CodeScene, CodeRabbit, cubic, qlty, DeepSource, Codacy, Codecov) |
+
+The run for the final qualified head is appended when it completes; the
+locked commands are identical to the rows above.
+
 The example's per-tick spike indices, weight updates, and frozen-evaluation
-summary were identical on 1.100.1 and 1.88.0 (final weights
-`[[0.3701166, 0.36966565, 0.3421944, 0.28716806, 0.31509933, 0.31575593]; 2]`,
-frozen readout 4 steps / 8 spikes, plasticity preserved).
+summary were identical on 1.100.1 and 1.88.0. With renormalization disabled,
+critic dopamine grows the weights through reward-modulated STDP instead of a
+rescale fighting the update: final weights after the 8-tick session are
+`[[0.60041195, 0.59994745, 0.5686549, 0.506525, 0.53761697, 0.5382933]; 2]`
+(both neurons; initial `[[0.5; 6]; 2]`), and the zero-dopamine control
+leaves `[[0.5; 6]; 2]` bit-identical. Frozen readout 4 steps / 8 spikes,
+plasticity preserved.
 
 ## First-push CI finding and comparison redesign
 

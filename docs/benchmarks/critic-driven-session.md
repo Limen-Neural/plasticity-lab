@@ -143,10 +143,11 @@ CI runs for this qualification (GitHub Actions,
 | Revision | Run | Outcome |
 | --- | --- | --- |
 | `d7fccef` (first push; decimal-literal bitwise comparison) | [50921311484](https://github.com/Limen-Neural/plasticity-lab/actions/runs/50921311484) | `Build & Test` failed on ubuntu/macos/windows and `MSRV` at the final bitwise assert; browser WASM passed |
-| `e4b9d8e`/`9be4d51` (redesigned comparison, held-out readout) | [50922604840](https://github.com/Limen-Neural/plasticity-lab/actions/runs/50922604840) | all 18 checks green on `9be4d51` (ubuntu, macOS, windows, MSRV, browser WASM, SonarCloud, CodeScene, CodeRabbit, cubic, qlty, DeepSource, Codacy, Codecov) |
+| `e4b9d8e`/`9be4d51` (redesigned comparison, held-out readout) | [50924643927](https://github.com/Limen-Neural/plasticity-lab/actions/runs/50924643927) | all 18 checks green on `9be4d51` (ubuntu, macOS, windows, MSRV, browser WASM, SonarCloud, CodeScene, CodeRabbit, cubic, qlty, DeepSource, Codacy, Codecov) |
+| `177ac19` (code-qualified head: renormalization control, checkpoint fidelity, unified bit snapshot) | [51239832825](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51239832825) | ubuntu, windows, MSRV, and browser WASM green; macOS failed on a GitHub-hosted **runner-acquisition error** ("The job was not acquired by Runner of type hosted even after multiple attempts"), not a test failure; the identical locked all-feature suite passed on macOS at `9be4d51` and locally on Linux (1.100.1 and 1.88.0). Re-running the failed job from the Checks tab is the maintainer's one-click remedy. |
 
-The run for the final qualified head is appended when it completes; the
-locked commands are identical to the rows above.
+Commits after `177ac19` touch this record only; their CI runs are linked from
+the PR's Checks tab.
 
 The example's per-tick spike indices, weight updates, and frozen-evaluation
 summary were identical on 1.100.1 and 1.88.0. With renormalization disabled,

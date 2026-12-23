@@ -29,9 +29,10 @@ use rand::{SeedableRng, rngs::StdRng};
 
 use fixture::{
     ALPHA, PINNED_TRACE, PINNED_VECTORS, SEED, critic_driven_session, explicit_modulators,
-    frozen_readout, initial_network, next_pinned_vector, plasticity_bits, weight_bits,
-    zero_dopamine_control_session,
+    frozen_readout, initial_network, next_pinned_vector, plasticity_bits, precondition_eligibility,
+    weight_bits, zero_dopamine_control_session,
 };
+use neuromod::SpikingNetwork;
 
 #[test]
 fn td_critic_reproduces_the_pinned_modulator_vectors() {
@@ -143,45 +144,37 @@ fn critic_reward_not_renormalization_drives_the_weight_updates() {
     );
 }
 
+/// Expected encoded input timestamps for `PINNED_TRACE[0]` after one step:
+/// channels 0–1 carry the post-increment step counter, the rest stay unset.
+fn expected_input_spike_times(network: &SpikingNetwork) -> Vec<i64> {
+    let mut times = vec![-1; network.num_channels];
+    times[..2].fill(network.global_step);
+    times
+}
+
 #[test]
-fn train_step_from_critic_applies_the_converted_vector_and_steps() {
+fn train_step_from_critic_encodes_the_supplied_stimulus() {
     let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
     let mut network = initial_network();
+    precondition_eligibility(&mut network);
     let vector = ModulatorVector::new(0.4, 0.1, 0.5, 0.2);
-
-    // The entry point consumes neuromod's thread-local RNG for Bernoulli
-    // input encoding, so this step's sampling is not seeded. At tick-0
-    // amplitude 1.0 the encoding is deterministic anyway: `encode_input_spikes`
-    // spikes a channel iff `rng.random_range(0.0..1.0) < |stimulus|`, which is
-    // always true for |stimulus| == 1.0, and zero channels are never drawn.
-    // The plasticity outcome is additionally made deterministic by
-    // preconditioned nonzero eligibility traces: `apply_stdp`'s decay +
-    // dopamine-driven update moves weights regardless of which input spikes
-    // fire.
-    for neuron in &mut network.neurons {
-        for trace in &mut neuron.eligibility {
-            trace.value = 0.5;
-        }
-    }
 
     let spikes = trainer
         .train_step_from_critic(&mut network, &PINNED_TRACE[0], &vector)
         .expect("critic entry point step");
 
-    // The supplied stimulus was actually consumed: with channels 0–1 at
-    // amplitude 1.0 and the rest zero, exactly the two LIF neurons fire and
-    // exactly channels 0–1 carry an input-spike timestamp for this step. A
-    // zeroed or dropped stimulus would produce an empty spike list and -1
-    // timestamps.
+    // The supplied stimulus was actually consumed. At tick-0 amplitude 1.0
+    // the encoding is deterministic — `encode_input_spikes` spikes a channel
+    // iff `rng.random_range(0.0..1.0) < |stimulus|`, always true at 1.0, and
+    // zero channels are never drawn — so exactly the two LIF neurons fire and
+    // exactly channels 0–1 carry an input-spike timestamp. A zeroed or
+    // dropped stimulus would produce an empty spike list and unset timestamps.
     assert_eq!(spikes, vec![0, 1], "expected first-tick LIF spikes");
-    for (ch, time) in network.input_spike_times.iter().enumerate() {
-        // Encoded timestamps carry the post-increment step counter.
-        let expected = if ch < 2 { network.global_step } else { -1 };
-        assert_eq!(
-            *time, expected,
-            "channel {ch}: stimulus was not encoded as supplied"
-        );
-    }
+    assert_eq!(
+        network.input_spike_times,
+        expected_input_spike_times(&network),
+        "stimulus was not encoded as supplied"
+    );
     assert_eq!(network.global_step, 1);
     assert!(
         (network.modulators.dopamine - 0.4).abs() < 1e-6,
@@ -190,6 +183,18 @@ fn train_step_from_critic_applies_the_converted_vector_and_steps() {
     assert!((network.modulators.serotonin - 0.1).abs() < 1e-6);
     assert!((network.modulators.acetylcholine - 0.5).abs() < 1e-6);
     assert!((network.modulators.norepinephrine - 0.2).abs() < 1e-6);
+}
+
+#[test]
+fn train_step_from_critic_matches_the_explicit_modulator_path_from_the_same_state() {
+    let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
+    let mut network = initial_network();
+    precondition_eligibility(&mut network);
+    let vector = ModulatorVector::new(0.4, 0.1, 0.5, 0.2);
+
+    let spikes = trainer
+        .train_step_from_critic(&mut network, &PINNED_TRACE[0], &vector)
+        .expect("critic entry point step");
 
     // Explicit path from the same preconditioned state: the same converted
     // vector through the seeded explicit-modulator API must reproduce the
@@ -197,11 +202,7 @@ fn train_step_from_critic_applies_the_converted_vector_and_steps() {
     // plasticity — since the tick-0 outcome does not depend on the draw
     // outcomes.
     let mut explicit_network = initial_network();
-    for neuron in &mut explicit_network.neurons {
-        for trace in &mut neuron.eligibility {
-            trace.value = 0.5;
-        }
-    }
+    precondition_eligibility(&mut explicit_network);
     let explicit_spikes = trainer
         .train_step_with_modulators_and_rng(
             &mut explicit_network,

@@ -36,6 +36,7 @@ mod fixture;
 use fixture::{
     ALPHA, OBJECTIVES, PINNED_TRACE, PINNED_VECTORS, PinnedObservation, SEED,
     critic_driven_session, explicit_modulators, frozen_readout, initial_network, plasticity_bits,
+    precondition_eligibility,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -150,11 +151,7 @@ fn entry_point_demo() -> Result<(), Box<dyn Error>> {
 
     let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
     let mut network = initial_network();
-    for neuron in &mut network.neurons {
-        for trace in &mut neuron.eligibility {
-            trace.value = 0.5;
-        }
-    }
+    precondition_eligibility(&mut network);
     let spikes = trainer.train_step_from_critic(&mut network, &PINNED_TRACE[2], &vector)?;
     assert!(spikes.iter().all(|&index| index < network.neurons.len()));
     assert_eq!(network.global_step, 1);

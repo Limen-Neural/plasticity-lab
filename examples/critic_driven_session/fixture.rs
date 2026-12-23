@@ -166,6 +166,18 @@ pub fn zero_dopamine_control_session(seed: u64) -> SpikingNetwork {
     network
 }
 
+/// Pre-loads every eligibility trace with a known nonzero value so a single
+/// step's weight update is deterministic: `apply_stdp`'s decay +
+/// dopamine-driven conversion then moves weights regardless of which input
+/// spikes the (possibly thread-local) RNG draws.
+pub fn precondition_eligibility(network: &mut SpikingNetwork) {
+    for neuron in &mut network.neurons {
+        for trace in &mut neuron.eligibility {
+            trace.value = 0.5;
+        }
+    }
+}
+
 /// Per-neuron weight rows as raw bits, for exact weight comparisons.
 pub fn weight_bits(network: &SpikingNetwork) -> Vec<Vec<u32>> {
     network

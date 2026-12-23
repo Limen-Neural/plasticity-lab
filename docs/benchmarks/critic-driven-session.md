@@ -150,10 +150,11 @@ CI runs for this qualification (GitHub Actions,
 | `867f868` (entry-point stimulus-consumption strengthening) | [51245512447](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51245512447) | ubuntu, windows, MSRV, and browser WASM green; the macOS job was again **cancelled before any steps ran** (the same hosted-runner capacity issue), so macOS verification of the entry-point strengthening is still pending a healthy macOS runner — the strengthened assertions were verified locally on Linux (1.100.1 and 1.88.0) and in the extracted archive and consumer crate |
 
 GitHub's macOS arm64 hosted runners were repeatedly unavailable during this
-qualification (the two cancellations above are runner-capacity events, not
-test failures). Later commits to this record are record-only; every run is
+qualification (the cancellations above are runner-capacity events, not test
+failures, and later pushes hit the same cancellations). Every CI run is
 linked from the PR's Checks tab, and re-running a failed macOS job from the
-Checks tab is the maintainer's one-click remedy.
+Checks tab is the maintainer's one-click remedy; macOS verification of the
+final commits is subject to that runner availability.
 
 The example's per-tick spike indices, weight updates, and frozen-evaluation
 summary were identical on 1.100.1 and 1.88.0. With renormalization disabled,

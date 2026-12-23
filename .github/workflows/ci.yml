@@ -102,24 +102,6 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
-      - name: Verify publishable package
-        env:
-          CARGO_TARGET_DIR: ${{ runner.temp }}/package-target
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          cargo package --locked --list --all-features
-          cargo package --locked --all-features
-          cargo publish --dry-run --locked --all-features
-          # Test the archive Cargo actually prepared, outside the checkout.
-          package_dir="$(mktemp -d)"
-          trap 'rm -rf "$package_dir"' EXIT
-          tar -xzf "$CARGO_TARGET_DIR"/package/plasticity-lab-*.crate -C "$package_dir"
-          manifest="$(find "$package_dir" -mindepth 2 -maxdepth 2 -name Cargo.toml)"
-          cargo test --locked --manifest-path "$manifest"
-          cargo test --locked --all-features --manifest-path "$manifest"
-
       # cargo-tarpaulin relies on Linux ptrace; Codecov is already wired here —
       # do not duplicate the upload on macOS/Windows.
       - name: Cache cargo-tarpaulin
@@ -207,6 +189,13 @@ jobs:
           cargo build --locked --all-features
           cargo test --locked
           cargo test --locked --all-features
+
+      - name: Verify publishable package at MSRV
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.msrv.outputs.version }}
+        run: |
+          bash .github/check-package.sh
+          cargo publish --dry-run --locked --all-features
 
   browser-wasm:
     name: Browser WASM

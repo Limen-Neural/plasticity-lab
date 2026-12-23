@@ -46,67 +46,36 @@ cargo deny --locked check
 The locked default and all-feature tests are both required: `critic` is
 optional and therefore absent from the default build.
 
-## 3. Inspect and qualify the package
+## 3. Qualify the packaged crate at the Rust floor
+
+Run the same gate as Linux CI. Install the manifest's `rust-version` with
+`rustup` first (`1.88.0` for v0.4.0); the gate also requires `jq`.
 
 ```bash
-cargo package --locked --list --all-features
-cargo package --locked --all-features
-cargo publish --dry-run --locked --all-features
+bash .github/check-package.sh
+msrv=$(cargo metadata --locked --no-deps --format-version 1 | \
+  jq -er '.packages[] | select(.name == "plasticity-lab") | .rust_version')
+RUSTUP_TOOLCHAIN="$msrv" cargo publish --dry-run --locked --all-features
 ```
 
-Review the list before packaging. It must contain the explicit release files:
-`src/**`, `examples/**`, `tests/**`, `Cargo.toml`, `Cargo.lock`, `README.md`,
-`CHANGELOG.md`, the root license files, `LICENSES/**`, and `REUSE.toml`.
-The all-feature commands qualify the optional `limbic-critic` bridge against
-its immutable registry release.
+The gate checks the actual `.crate` contents against the release file list:
+Rust source, examples and integration tests, the manifest and lockfile, README
+and changelog, licenses and REUSE metadata, and Cargo-generated metadata.
+Unexpected files fail the check, including CI and editor configuration,
+analyzer settings, checkpoints and datasets. The gate extracts the archive
+outside the checkout, runs both locked test suites, and requires the
+`association`, `evaluation`, and `feature_matrix` targets in each run.
 
-## 4. Test the archive that Cargo produced
+The gate also builds and runs an independent consumer with and without `critic`.
+Only `plasticity-lab` comes from the extracted package; Neuromod and Limbic
+Critic resolve from crates.io. The consumer calls `train_step` with its own
+network and, when enabled, calls `to_neuromodulators` with its own critic vector.
+Keep the gate output as evidence: commit, compiler, archive SHA-256, test results
+and resolved sibling versions.
 
-Use a fresh temporary directory; do not test against this checkout. Derive the
-archive path and package version from Cargo metadata so the command remains
-correct for the final package version:
+## 4. Publish the qualified candidate
 
-```bash
-archive_dir=$(cargo metadata --no-deps --format-version 1 | \
-  jq -r '.target_directory + "/package"')
-package_stem=$(cargo metadata --no-deps --format-version 1 | \
-  jq -r '.packages[] | select(.name == "plasticity-lab") | "\(.name)-\(.version)"')
-release_tmp=$(mktemp -d)
-tar -xzf "$archive_dir/$package_stem.crate" -C "$release_tmp"
-(
-  cd "$release_tmp/$package_stem"
-  cargo test --locked
-  cargo test --locked --all-features
-)
-```
-
-The archive tests catch files that compiled in the repository but were omitted
-from the package.
-
-## 5. Run an independent extracted-package consumer smoke test
-
-From another empty temporary directory, create a small consumer whose manifest
-uses the extracted package and matches the registry sibling requirements in
-its `Cargo.toml`:
-
-```toml
-[dependencies]
-plasticity-lab = { path = "../plasticity-lab-<version>" }
-neuromod = "0.8"
-```
-
-Point the path at the directory extracted in step 4. Add a minimal program
-that passes a consumer-created `neuromod::SpikingNetwork` to
-`PlasticityTrainer::train_step`. First run `cargo check` to create the consumer's
-lockfile, then run `cargo check --locked`. For the optional bridge, add
-`limbic-critic = "0.4"`, enable `plasticity-lab`'s `critic` feature, and pass
-a consumer-created `ModulatorVector` to `plasticity_lab::to_neuromodulators`.
-Run both checks again. This validates the consumer-facing
-archive with registry-resolved siblings before publishing the candidate.
-
-## 6. Publish the qualified candidate
-
-Merge the candidate onto `main` and rerun steps 2–5 from that clean checkout.
+Merge the candidate onto `main` and rerun steps 2–3 from that clean checkout.
 Record the exact commit and candidate version immediately after qualification:
 
 ```bash
@@ -152,10 +121,10 @@ Before publishing, return to the original clean checkout and verify that the
 ```
 
 Finally, verify the crates.io page and the docs.rs build with all features,
-then repeat step 5 using the exact newly published `release_version` from
-crates.io in place of the local path. Keep the sibling requirements from the
-qualified candidate. After publication succeeds, record the actual publication
-date in the changelog. Create the GitHub
+then repeat the step 3 consumer smoke test with the exact newly published
+`release_version` from crates.io in place of the local path. Keep the sibling
+requirements from the qualified candidate. After publication succeeds, record
+the actual publication date in the changelog. Create the GitHub
 Release for the tag. Check the sync result and open the exact Linear record
 linked above to confirm its status is Released. Investigate a sync failure or
 an unexpected record before retrying.

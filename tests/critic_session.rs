@@ -150,11 +150,14 @@ fn train_step_from_critic_applies_the_converted_vector_and_steps() {
     let vector = ModulatorVector::new(0.4, 0.1, 0.5, 0.2);
 
     // The entry point consumes neuromod's thread-local RNG for Bernoulli
-    // input encoding, so this step's spike sampling is not reproducible.
-    // The plasticity outcome is made deterministic instead: preconditioned
-    // eligibility traces are nonzero before the step, and `apply_stdp`
-    // converts any nonzero trace under dopamine through a deterministic
-    // decay + update, independent of which input spikes fire.
+    // input encoding, so this step's sampling is not seeded. At tick-0
+    // amplitude 1.0 the encoding is deterministic anyway: `encode_input_spikes`
+    // spikes a channel iff `rng.random_range(0.0..1.0) < |stimulus|`, which is
+    // always true for |stimulus| == 1.0, and zero channels are never drawn.
+    // The plasticity outcome is additionally made deterministic by
+    // preconditioned nonzero eligibility traces: `apply_stdp`'s decay +
+    // dopamine-driven update moves weights regardless of which input spikes
+    // fire.
     for neuron in &mut network.neurons {
         for trace in &mut neuron.eligibility {
             trace.value = 0.5;
@@ -165,7 +168,20 @@ fn train_step_from_critic_applies_the_converted_vector_and_steps() {
         .train_step_from_critic(&mut network, &PINNED_TRACE[0], &vector)
         .expect("critic entry point step");
 
-    assert!(spikes.iter().all(|&index| index < network.neurons.len()));
+    // The supplied stimulus was actually consumed: with channels 0–1 at
+    // amplitude 1.0 and the rest zero, exactly the two LIF neurons fire and
+    // exactly channels 0–1 carry an input-spike timestamp for this step. A
+    // zeroed or dropped stimulus would produce an empty spike list and -1
+    // timestamps.
+    assert_eq!(spikes, vec![0, 1], "expected first-tick LIF spikes");
+    for (ch, time) in network.input_spike_times.iter().enumerate() {
+        // Encoded timestamps carry the post-increment step counter.
+        let expected = if ch < 2 { network.global_step } else { -1 };
+        assert_eq!(
+            *time, expected,
+            "channel {ch}: stimulus was not encoded as supplied"
+        );
+    }
     assert_eq!(network.global_step, 1);
     assert!(
         (network.modulators.dopamine - 0.4).abs() < 1e-6,
@@ -175,11 +191,35 @@ fn train_step_from_critic_applies_the_converted_vector_and_steps() {
     assert!((network.modulators.acetylcholine - 0.5).abs() < 1e-6);
     assert!((network.modulators.norepinephrine - 0.2).abs() < 1e-6);
 
-    // The entry point drives real plasticity, not just dynamics: weights
-    // moved deterministically via the preconditioned traces (renormalization
-    // is disabled, so only dopamine-driven R-STDP can move them). Thresholds
-    // and decay are retuned by the step's acetylcholine and are asserted
-    // nowhere here; the deterministic plasticity claim is about weights.
+    // Explicit path from the same preconditioned state: the same converted
+    // vector through the seeded explicit-modulator API must reproduce the
+    // entry-point step bitwise — same spikes, same input encoding, same
+    // plasticity — since the tick-0 outcome does not depend on the draw
+    // outcomes.
+    let mut explicit_network = initial_network();
+    for neuron in &mut explicit_network.neurons {
+        for trace in &mut neuron.eligibility {
+            trace.value = 0.5;
+        }
+    }
+    let explicit_spikes = trainer
+        .train_step_with_modulators_and_rng(
+            &mut explicit_network,
+            &PINNED_TRACE[0],
+            &explicit_modulators(&vector),
+            &mut StdRng::seed_from_u64(SEED),
+        )
+        .expect("explicit-modulator step");
+    assert_eq!(explicit_spikes, spikes, "explicit path spiked differently");
+    assert_eq!(
+        serde_json::to_string(&network).expect("entry-point snapshot"),
+        serde_json::to_string(&explicit_network).expect("explicit snapshot"),
+        "entry-point and explicit-modulator steps diverged from the same state"
+    );
+
+    // Weights moved (deterministically, via the preconditioned traces;
+    // renormalization is disabled, so only dopamine-driven R-STDP can move
+    // them).
     let initial = initial_network();
     assert_ne!(
         weight_bits(&network),

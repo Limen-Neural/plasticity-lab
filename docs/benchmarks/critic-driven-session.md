@@ -143,10 +143,12 @@ CI runs for this qualification (GitHub Actions,
 | Revision | Run | Outcome |
 | --- | --- | --- |
 | `d7fccef` (first push; decimal-literal bitwise comparison) | [50921311484](https://github.com/Limen-Neural/plasticity-lab/actions/runs/50921311484) | `Build & Test` failed on ubuntu/macos/windows and `MSRV` at the final bitwise assert; browser WASM passed |
-| `e4b9d8e`/`9be4d51` (redesigned comparison, held-out readout) | [50924643927](https://github.com/Limen-Neural/plasticity-lab/actions/runs/50924643927) | all 18 checks green on `9be4d51` (ubuntu, macOS, windows, MSRV, browser WASM, SonarCloud, CodeScene, CodeRabbit, cubic, qlty, DeepSource, Codacy, Codecov) |
-| `177ac19` (code-qualified head: renormalization control, checkpoint fidelity, unified bit snapshot) | [51239832825](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51239832825) | ubuntu, windows, MSRV, and browser WASM green; macOS failed on a GitHub-hosted **runner-acquisition error** ("The job was not acquired by Runner of type hosted even after multiple attempts"), not a test failure; the identical locked all-feature suite passed on macOS at `9be4d51` and locally on Linux (1.100.1 and 1.88.0). Re-running the failed job from the Checks tab is the maintainer's one-click remedy. |
+| `e4b9d8e` (redesigned comparison, held-out readout) | [50922604840](https://github.com/Limen-Neural/plasticity-lab/actions/runs/50922604840) | run marked failed: the macOS job was cancelled before testing; ubuntu, windows, MSRV, and browser WASM passed |
+| `9be4d51` (first-push findings addressed) | [50924643927](https://github.com/Limen-Neural/plasticity-lab/actions/runs/50924643927) | all 18 checks green (ubuntu, macOS, windows, MSRV, browser WASM, SonarCloud, CodeScene, CodeRabbit, cubic, qlty, DeepSource, Codacy, Codecov) |
+| `177ac19` (code-qualified head: renormalization control, checkpoint fidelity, unified bit snapshot) | [51239832825](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51239832825) | ubuntu, windows, MSRV, and browser WASM green; the macOS job was **cancelled before any steps ran** (runner-acquisition error), so macOS is *unverified for `177ac19` in that run* — the `9be4d51` macOS job predates the new checks and cannot substitute for them |
+| `fd2dbd4` (record-only edit of this file) | [51242309636](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51242309636) | all 18 checks green **including macOS**, which therefore ran the full strengthened suite (the `177ac19` checks) — the successful macOS evidence for those checks |
 
-Commits after `177ac19` touch this record only; their CI runs are linked from
+Commits after `fd2dbd4` touch this record only; their CI runs are linked from
 the PR's Checks tab.
 
 The example's per-tick spike indices, weight updates, and frozen-evaluation

@@ -153,7 +153,7 @@ For per-step telemetry without copying the network, use `run_session_with_observ
 
 ### 4. Optional integrations
 
-To pull in `limbic-critic` as an optional dep and enable the critic → neuromodulator bridge, enable the `critic` feature — see [Choosing features](#choosing-features).
+To pull in `limbic-critic` as an optional dep and enable the critic → neuromodulator bridge, enable the `critic` feature — see [Choosing features](#choosing-features). For an end-to-end demonstration (real `TDCritic` over a pinned deterministic trace, seeded explicit-modulator comparison, `train_step_from_critic`, and frozen evaluation), run `cargo run --locked --all-features --example critic_driven_session`; the fixture and results are recorded in [docs/benchmarks/critic-driven-session.md](https://github.com/Limen-Neural/plasticity-lab/blob/main/docs/benchmarks/critic-driven-session.md) (repository copy; `docs/` is not part of the published package).
 
 ## Choosing features
 

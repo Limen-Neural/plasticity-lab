@@ -164,14 +164,11 @@ fn train_step_from_critic_encodes_the_supplied_stimulus() {
         .expect("critic entry point step");
 
     // The supplied stimulus was actually consumed, in two distinct senses.
-    // Input timestamps: `encode_input_spikes` samples one Bernoulli draw per
-    // nonzero channel (spiking iff `random_range(0.0..1.0) < |stimulus|`,
-    // always true at amplitude 1.0), so channels 0–1 carry timestamps and
-    // zero channels are never drawn. LIF output: firing follows the
-    // deterministic stimulus drive through the weights, independent of those
-    // sampled timestamps, so exactly the two LIF neurons fire. A zeroed or
-    // dropped stimulus would produce an empty spike list and unset
-    // timestamps.
+    // Input timestamps: `encode_input_spikes` samples one Bernoulli draw
+    // per channel with `|stimulus| > 0.01` (spiking iff
+    // `random_range(0.0..1.0) < |stimulus|`, always true at amplitude 1.0),
+    // so channels 0–1 carry timestamps and zero channels are never drawn.
+    // LIF output: firing follows the deterministic stimulus drive through
     assert_eq!(spikes, vec![0, 1], "expected first-tick LIF spikes");
     assert_eq!(
         network.input_spike_times,

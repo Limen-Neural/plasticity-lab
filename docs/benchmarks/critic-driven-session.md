@@ -88,10 +88,11 @@ harness fixture and re-record.
    draws — plus encoded `input_spike_times` of
    `[step, step, -1, -1, -1, -1]`: with the pinned neuromod 0.8.0 encoding
    (verified against its `encode_input_spikes`), the thread-local RNG
-   **samples** one Bernoulli draw per nonzero channel
-   (`random_range(0.0..1.0) < |stimulus|`, always true at amplitude 1.0),
-   and those sampled timestamps feed STDP eligibility, not the output
-   spikes. The test also requires
+   **samples** one Bernoulli draw per channel with `|stimulus| > 0.01`
+   (spiking iff `random_range(0.0..1.0) < |stimulus|`, always true at
+   amplitude 1.0; channels at or below the threshold are never drawn), and
+   those sampled timestamps feed STDP eligibility, not the output spikes.
+   The test also requires
    bitwise state equality with the seeded explicit-modulator path stepped
    from the identical preconditioned state. The plasticity outcome is
    additionally made deterministic by preconditioning nonzero eligibility

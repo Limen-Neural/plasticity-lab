@@ -80,23 +80,24 @@ harness fixture and re-record.
    redesigned as in points 2 and 4 (baseline) and per-tick spike indices
    still matched the critic path on every platform either way.
 5. The `train_step_from_critic` entry point installs the converted
-   modulators and provably consumes the supplied stimulus. The regression
-   test constructs `ModulatorVector::new(0.4, 0.1, 0.5, 0.2)` directly and
-   asserts, at tick-0 amplitude 1.0 (where `encode_input_spikes`'s
-   `random_range(0.0..1.0) < |stimulus|` always spikes): exact first-tick
-   spikes `vec![0, 1]`, encoded `input_spike_times` of
-   `[step, step, -1, -1, -1, -1]`, and bitwise state equality with the
-   seeded explicit-modulator path stepped from the identical preconditioned
-   state. Its spike sampling comes from neuromod's thread-local RNG — the
-   documented convenience path has no RNG parameter — but the tick-0
-   outcome does not depend on the draw outcomes, so the assertions are
-   reproducible. The plasticity outcome is additionally made deterministic
-   by preconditioning nonzero eligibility traces before the step:
-   `apply_stdp`'s decay + dopamine-driven update then moves weights
-   regardless of which input spikes fire. The example's demo prints the
-   spike indices from a later tick informationally (amplitude 0.6, where
-   sampling is genuinely stochastic) and keeps only the deterministic
-   weight-drift assertion.
+   modulators and provably consumes the supplied stimulus, in two distinct
+   senses. The regression test constructs `ModulatorVector::new(0.4, 0.1,
+   0.5, 0.2)` directly and asserts exact first-tick LIF **output** spikes
+   `vec![0, 1]` — LIF firing follows the deterministic stimulus drive
+   through the weights, so the output spikes do not depend on the RNG
+   draws — plus encoded `input_spike_times` of
+   `[step, step, -1, -1, -1, -1]`: neuromod's thread-local RNG **samples**
+   one Bernoulli draw per nonzero channel (`random_range(0.0..1.0) <
+   |stimulus|`, always true at amplitude 1.0), and those sampled timestamps
+   feed STDP eligibility, not the output spikes. The test also requires
+   bitwise state equality with the seeded explicit-modulator path stepped
+   from the identical preconditioned state. The plasticity outcome is
+   additionally made deterministic by preconditioning nonzero eligibility
+   traces before the step: `apply_stdp`'s decay + dopamine-driven update
+   then moves weights regardless of which input timestamps are sampled.
+   The example's demo prints the LIF output spikes from a later tick
+   informationally (they are likewise drive-determined) and keeps only the
+   deterministic weight-drift assertion.
 6. Frozen evaluation (`run_eval_with_rng`) on a separate network instance
    restored from the trained checkpoint preserves every plasticity bit
    (modulators, R-STDP config including the normalization policy bit,
@@ -124,7 +125,7 @@ Commands and outcomes (both toolchains, locked, unchanged `Cargo.lock`):
 | Check | 1.100.1 | 1.88.0 |
 | --- | --- | --- |
 | `cargo test --locked` | pass | pass |
-| `cargo test --locked --all-features` | pass (5 `critic_session` tests, incl. the zero-dopamine control) | pass (5 `critic_session` tests) |
+| `cargo test --locked --all-features` | pass (6 `critic_session` tests at `867f868` and later: the zero-dopamine control plus the split stimulus-consumption and explicit-path tests; five tests at `9be4d51`/`fd2dbd4` before the split) | pass (same) |
 | `cargo run --locked --all-features --example critic_driven_session` | pass | pass, identical output |
 | `cargo fmt --check` | pass | — |
 | `cargo clippy --locked --all-targets --all-features -- -D warnings` | pass | — |
@@ -161,10 +162,16 @@ CI runs for this qualification (GitHub Actions,
 
 GitHub's macOS arm64 hosted runners were repeatedly unavailable during this
 qualification (the cancellations above are runner-capacity events, not test
-failures, and later pushes hit the same cancellations). Every CI run is
-linked from the PR's Checks tab, and re-running a failed macOS job from the
-Checks tab is the maintainer's one-click remedy; macOS verification of the
-final commits is subject to that runner availability.
+failures). Every CI run is linked from the PR's Checks tab, and re-running a
+failed macOS job from the Checks tab is the maintainer's one-click remedy.
+
+Qualification of the strengthened entry-point assertions (added at
+`867f868`): run [51245512447](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51245512447)
+covered them on ubuntu, windows, MSRV, and browser WASM (macOS cancelled
+before testing), and run [51271308733](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51271308733)
+at `4f7c6b4` — all 19 checks green, **including macOS** — completed the
+three-OS evidence. Commits after `4f7c6b4` on this branch are record-only
+edits of this file; their runs are linked from the PR's Checks tab.
 
 The example's per-tick spike indices, weight updates, and frozen-evaluation
 summary were identical on 1.100.1 and 1.88.0. With renormalization disabled,

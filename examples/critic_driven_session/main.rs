@@ -137,9 +137,11 @@ fn replay_through_explicit_modulators(
 
 /// One step through `train_step_from_critic` with deterministic input: a
 /// fresh critic advanced to tick 2, so the vector is the pinned one (the
-/// session critic has already consumed the whole trace). The step samples
-/// its input spikes from neuromod's thread-local RNG, so the spike indices
-/// printed here vary run to run; the weight-drift proof below is made
+/// session critic has already consumed the whole trace). The printed
+/// indices are the LIF output spikes, which follow the deterministic
+/// stimulus drive through the weights; neuromod's thread-local RNG only
+/// samples the encoded input timestamps that STDP consumes, which are not
+/// part of the printed output. The weight-drift proof below is made
 /// deterministic by preconditioned eligibility traces (nonzero before the
 /// step, converted under dopamine by a deterministic decay + update).
 fn entry_point_demo() -> Result<(), Box<dyn Error>> {

@@ -79,14 +79,24 @@ harness fixture and re-record.
    three-OS and MSRV CI jobs on the first push; the comparison was
    redesigned as in points 2 and 4 (baseline) and per-tick spike indices
    still matched the critic path on every platform either way.
-5. The `train_step_from_critic` entry point steps with deterministic input
-   (a fresh critic advanced to the pinned tick) and installs the converted
-   modulators. Its spike sampling comes from neuromod's thread-local RNG —
-   the documented convenience path has no RNG parameter — so spike indices
-   are not replayable and are asserted only for range. The plasticity
-   outcome is made deterministic by preconditioning nonzero eligibility
-   traces before the step: `apply_stdp`'s decay + dopamine-driven update
-   then moves weights regardless of which input spikes fire.
+5. The `train_step_from_critic` entry point installs the converted
+   modulators and provably consumes the supplied stimulus. The regression
+   test constructs `ModulatorVector::new(0.4, 0.1, 0.5, 0.2)` directly and
+   asserts, at tick-0 amplitude 1.0 (where `encode_input_spikes`'s
+   `random_range(0.0..1.0) < |stimulus|` always spikes): exact first-tick
+   spikes `vec![0, 1]`, encoded `input_spike_times` of
+   `[step, step, -1, -1, -1, -1]`, and bitwise state equality with the
+   seeded explicit-modulator path stepped from the identical preconditioned
+   state. Its spike sampling comes from neuromod's thread-local RNG — the
+   documented convenience path has no RNG parameter — but the tick-0
+   outcome does not depend on the draw outcomes, so the assertions are
+   reproducible. The plasticity outcome is additionally made deterministic
+   by preconditioning nonzero eligibility traces before the step:
+   `apply_stdp`'s decay + dopamine-driven update then moves weights
+   regardless of which input spikes fire. The example's demo prints the
+   spike indices from a later tick informationally (amplitude 0.6, where
+   sampling is genuinely stochastic) and keeps only the deterministic
+   weight-drift assertion.
 6. Frozen evaluation (`run_eval_with_rng`) on a separate network instance
    restored from the trained checkpoint preserves every plasticity bit
    (modulators, R-STDP config including the normalization policy bit,

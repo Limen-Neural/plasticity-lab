@@ -175,12 +175,14 @@ Qualification of the strengthened entry-point assertions (added at
 covered them on ubuntu, windows, MSRV, and browser WASM (macOS cancelled
 before testing), and run [51271308733](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51271308733)
 at `4f7c6b4` — all 19 checks green, **including macOS** — completed the
-three-OS evidence on the six-test suite. `4f7c6b4`'s direct parent is
-`a810482`, so the post-split history on this branch is: `52ff3e9` (merge of
-main `f0bfce5`, bringing the CI archive-qualification gate and `RELEASE.md`
-changes with no library or test changes), followed by `9e01d31`, `0bf1035`,
-and `cf3a717` (record and comment-only edits); every run is linked from the
-PR's Checks tab.
+three-OS evidence on the six-test suite. Selected post-split milestones
+(not an exhaustive list): `52ff3e9` merged main `f0bfce5`, bringing the CI
+archive-qualification gate and `RELEASE.md` changes with no library or test
+changes, and `9e01d31` is the latest revision with a fully green run —
+[51596542403](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51596542403),
+all checks green **including macOS** on the six-test suite. Later
+documentation and comment-only edits (`0bf1035`, `cf3a717`, `71fb66b`) run
+under the same CI; every run is linked from the PR's Checks tab.
 
 The example's per-tick spike indices, weight updates, and frozen-evaluation
 summary were identical on 1.100.1 and 1.88.0. With renormalization disabled,

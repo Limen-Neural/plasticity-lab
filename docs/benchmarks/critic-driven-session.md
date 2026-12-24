@@ -86,10 +86,12 @@ harness fixture and re-record.
    `vec![0, 1]` — LIF firing follows the deterministic stimulus drive
    through the weights, so the output spikes do not depend on the RNG
    draws — plus encoded `input_spike_times` of
-   `[step, step, -1, -1, -1, -1]`: neuromod's thread-local RNG **samples**
-   one Bernoulli draw per nonzero channel (`random_range(0.0..1.0) <
-   |stimulus|`, always true at amplitude 1.0), and those sampled timestamps
-   feed STDP eligibility, not the output spikes. The test also requires
+   `[step, step, -1, -1, -1, -1]`: with the pinned neuromod 0.8.0 encoding
+   (verified against its `encode_input_spikes`), the thread-local RNG
+   **samples** one Bernoulli draw per nonzero channel
+   (`random_range(0.0..1.0) < |stimulus|`, always true at amplitude 1.0),
+   and those sampled timestamps feed STDP eligibility, not the output
+   spikes. The test also requires
    bitwise state equality with the seeded explicit-modulator path stepped
    from the identical preconditioned state. The plasticity outcome is
    additionally made deterministic by preconditioning nonzero eligibility
@@ -125,7 +127,7 @@ Commands and outcomes (both toolchains, locked, unchanged `Cargo.lock`):
 | Check | 1.100.1 | 1.88.0 |
 | --- | --- | --- |
 | `cargo test --locked` | pass | pass |
-| `cargo test --locked --all-features` | pass (6 `critic_session` tests at `867f868` and later: the zero-dopamine control plus the split stimulus-consumption and explicit-path tests; five tests at `9be4d51`/`fd2dbd4` before the split) | pass (same) |
+| `cargo test --locked --all-features` | pass. `critic_session` test count by revision (verified from source): **4** through `9be4d51`/`f5d7ab5`; **5** from `177ac19` (zero-dopamine control added) through `867f868`/`a810482`; **6** from `4f7c6b4` (entry-point test split into the stimulus-consumption and explicit-path tests) through the current head | pass (same) |
 | `cargo run --locked --all-features --example critic_driven_session` | pass | pass, identical output |
 | `cargo fmt --check` | pass | — |
 | `cargo clippy --locked --all-targets --all-features -- -D warnings` | pass | — |
@@ -159,6 +161,8 @@ CI runs for this qualification (GitHub Actions,
 | `177ac19` (code-qualified head: renormalization control, checkpoint fidelity, unified bit snapshot) | [51239832825](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51239832825) | ubuntu, windows, MSRV, and browser WASM green; the macOS job was **cancelled before any steps ran** (runner-acquisition error), so macOS is *unverified for `177ac19` in that run* — the `9be4d51` macOS job predates the new checks and cannot substitute for them |
 | `fd2dbd4` (record-only edit of this file) | [51242309636](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51242309636) | all 18 checks green **including macOS**, which therefore ran the full strengthened suite (the `177ac19` checks) — the successful macOS evidence for those checks |
 | `867f868` (entry-point stimulus-consumption strengthening) | [51245512447](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51245512447) | ubuntu, windows, MSRV, and browser WASM green; the macOS job was again **cancelled before any steps ran** (the same hosted-runner capacity issue), so macOS verification of the entry-point strengthening is still pending a healthy macOS runner — the strengthened assertions were verified locally on Linux (1.100.1 and 1.88.0) and in the extracted archive and consumer crate |
+| `4f7c6b4` (entry-point test split; first revision with the six-test suite) | [51271308733](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51271308733) | all 19 checks green **including macOS**, on the six-test suite — completing the three-OS evidence for the strengthened checks |
+| `52ff3e9` (merge of main `f0bfce5`: CI archive-qualification gate, `RELEASE.md`; no library or test changes) through `0bf1035` (record-only edits) | [51596542403](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51596542403) at `9e01d31` | all checks green including macOS on the six-test suite; the `0bf1035` run [51597681200](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51597681200) hit the macOS runner cancellation again (all other checks green) |
 
 GitHub's macOS arm64 hosted runners were repeatedly unavailable during this
 qualification (the cancellations above are runner-capacity events, not test
@@ -170,8 +174,10 @@ Qualification of the strengthened entry-point assertions (added at
 covered them on ubuntu, windows, MSRV, and browser WASM (macOS cancelled
 before testing), and run [51271308733](https://github.com/Limen-Neural/plasticity-lab/actions/runs/51271308733)
 at `4f7c6b4` — all 19 checks green, **including macOS** — completed the
-three-OS evidence. Commits after `4f7c6b4` on this branch are record-only
-edits of this file; their runs are linked from the PR's Checks tab.
+three-OS evidence on the six-test suite. Post-`4f7c6b4` history on this
+branch: `a810482` (this record), `52ff3e9` (merge of main `f0bfce5`), and
+`9e01d31`/`0bf1035` (record-only edits); every run is linked from the PR's
+Checks tab.
 
 The example's per-tick spike indices, weight updates, and frozen-evaluation
 summary were identical on 1.100.1 and 1.88.0. With renormalization disabled,

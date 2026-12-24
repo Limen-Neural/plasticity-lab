@@ -169,6 +169,10 @@ fn train_step_from_critic_encodes_the_supplied_stimulus() {
     // `random_range(0.0..1.0) < |stimulus|`, always true at amplitude 1.0),
     // so channels 0–1 carry timestamps and zero channels are never drawn.
     // LIF output: firing follows the deterministic stimulus drive through
+    // the weights (`integrate_lif_bank` never reads the sampled
+    // timestamps), so exactly the two LIF neurons fire regardless of the
+    // draws. A zeroed or dropped stimulus would produce an empty spike
+    // list and unset timestamps, so both assertions fail.
     assert_eq!(spikes, vec![0, 1], "expected first-tick LIF spikes");
     assert_eq!(
         network.input_spike_times,

@@ -190,6 +190,13 @@ jobs:
           cargo test --locked
           cargo test --locked --all-features
 
+      - name: Test checkout-only experimental harness at MSRV
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.msrv.outputs.version }}
+        run: |
+          cargo fetch --locked --manifest-path experiments/Cargo.toml
+          cargo test --offline --locked --manifest-path experiments/Cargo.toml
+
       - name: Verify publishable package at MSRV
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.msrv.outputs.version }}

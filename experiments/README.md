@@ -1,0 +1,75 @@
+# Offline experiments
+
+From the checkout root, cache the locked dependencies once if needed. The
+runner is a private test utility with its own lockfile. Replay needs only the
+two JSON files per model, the plan, this checkout and cached Rust crates.
+
+```sh
+cargo +1.88.0 fetch --locked --manifest-path experiments/Cargo.toml
+cargo +1.88.0 test --locked --offline --manifest-path experiments/Cargo.toml
+cargo +1.88.0 run --locked --offline --manifest-path experiments/Cargo.toml -- experiments/probe.json fixtures/external/synfire.json > synfire.jsonl
+```
+
+Rust 1.88.0 is the minimum. For the other probes replace the final input
+with `fixtures/external/mlp.json`, `fixtures/external/synfire-cnn.json` or
+`fixtures/external/neurocuda-cnn.json` and choose a separate output path.
+Check the exit status before consuming output. The writer streams one complete
+seed/condition record at a time. Discard partial output after a failed run.
+
+## Input contract
+
+Use [the probe pins and traces](../fixtures/external/README.md) as examples.
+The runner reads `name.pin.json` beside `name.json`. The trace SHA-256 covers
+exact file bytes. Keep JSON line endings LF. The pin records source and
+simulation conventions. Generation verifies the source graph separately.
+
+A trace has a channel count and ordered samples. Each sample has a unique ID,
+a split (`train`, `development`, `held_out`), a binary label and an array
+of ticks. Each tick is a strictly increasing list of zero-based spike indices.
+Use an empty list for a quiet tick. All samples share the pin's duration and
+flattened shape. Supply both labels in every split and balance training labels.
+Keep preprocessing external. To test order sensitivity, reorder the training
+samples and update the trace digest in a separate pin.
+
+## Protocol v1
+
+The [smoke plan](probe.json) supplies seeds, threshold, reward learning rate,
+input spike probability, reward delay and shift in ticks. Each seed initializes
+one LIF readout with weights uniform in [0.01, 0.06), per-step renormalization
+disabled and other parameters from neuromod 0.8.0. Use separate seeded StdRng
+streams for initialization, reward shuffling, training and evaluation. The
+seed, plan, input order and initial state are matched across conditions.
+An active channel receives the plan's input probability and others receive zero.
+
+Reset runtime, traces and modulators at each training sample boundary while
+retaining learned weights and thresholds. Follow the trace with delay_ticks
+quiet steps and one payout step. Reward pulses last one step. Conditions are
+
+- `untrained` skips training.
+- `aligned` assigns +1 to label 1 and −1 to label 0.
+- `reversed` negates each assignment.
+- `shuffled` permutes assignments while preserving balance and excluding the original assignment.
+- `shifted` advances payout by shift_ticks within the same silent tail.
+- `modulation_disabled` offers aligned rewards with reward modulation off.
+- `final_reward_only` pays only the last training sample.
+
+Evaluation visits development and held-out samples in file order with a new
+RNG stream. Each starts with fresh runtime and restored traces/modulators.
+Every tick must preserve the trained plasticity bits, including all weights.
+
+## Raw results
+
+Each JSON line has schema `plasticity-lab.replay.v1`, the entire pin and plan,
+seed, condition, initial-state SHA-256, ordered training IDs, offered reward
+schedule, L1 weight change, frozen-state check and per-sample outputs. RNG
+markers are the next u64 after each phase. Compare training markers among
+trained controls and evaluation markers across all conditions. Training outputs
+include the quiet tail. The untrained baseline emits only evaluation outputs.
+
+Use split and ID to join samples. LIM-1197 can group zero-based spike ticks by
+phase. LIM-1198 can compare input counts and readout spike counts by label.
+LIM-1193 can pair the same IDs across model pins. LIM-1425 can group records
+by trace hash, seed and condition. Keep every seed, including outputs marked
+silent (zero spikes) or saturated (a spike on every tick). These synthetic
+probes exercise the protocol. Each experiment defines its own scoring rule,
+dataset, model-specific preprocessing and final plan.

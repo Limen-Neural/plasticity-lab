@@ -1,0 +1,8 @@
+{
+  "seeds": [7, 19, 42, 73, 101],
+  "delay_ticks": 2,
+  "shift_ticks": 1,
+  "input_probability": 0.8,
+  "threshold": 0.3,
+  "reward_lr": 0.05
+}

@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use super::*;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+const PIN: &[u8] = include_bytes!("../../fixtures/external/synfire.pin.json");
+const TRACE: &[u8] = include_bytes!("../../fixtures/external/synfire.json");
+const PLAN: &[u8] = include_bytes!("../probe.json");
+
+fn repin(data: &[u8]) -> Vec<u8> {
+    let mut pin: Value = serde_json::from_slice(PIN).unwrap();
+    pin["trace_sha256"] = json!(format!("{:x}", Sha256::digest(data)));
+    serde_json::to_vec(&pin).unwrap()
+}
+
+#[test]
+fn rejects_changed_bytes_before_decoding() {
+    let mut changed = TRACE.to_vec();
+    changed.push(b' ');
+    assert_eq!(
+        Dataset::load(PIN, &changed).err().unwrap(),
+        "trace SHA-256 mismatch"
+    );
+}
+
+#[test]
+fn rejects_invalid_structure_even_with_matching_checksum() {
+    for bad in [b"{".as_slice(), b"null", b"[]"] {
+        assert!(Dataset::load(&repin(bad), bad).is_err());
+    }
+    for (pointer, value) in [
+        ("/channels", json!(49)),
+        ("/samples/0/spikes", json!([])),
+        ("/samples/0/spikes/0", json!([50])),
+        ("/samples/0/spikes/0", json!([2, 2])),
+        ("/samples/0/spikes/0", json!([2, 1])),
+        ("/samples/0/spikes/0", json!([-1])),
+        ("/samples/0/label", json!(3)),
+        ("/samples/7/id", json!("probe-0")),
+        ("/samples/0/split", json!("development")),
+    ] {
+        let mut trace: Value = serde_json::from_slice(TRACE).unwrap();
+        *trace.pointer_mut(pointer).unwrap() = value;
+        let bytes = serde_json::to_vec(&trace).unwrap();
+        assert!(Dataset::load(&repin(&bytes), &bytes).is_err(), "{pointer}");
+    }
+}
+
+#[test]
+fn rejects_non_finite_values_in_trace_and_plan() {
+    for token in ["NaN", "Infinity", "-Infinity", "1e999"] {
+        let raw = std::str::from_utf8(TRACE)
+            .unwrap()
+            .replacen("[0,1,", &format!("[{token},1,"), 1);
+        assert_ne!(raw.as_bytes(), TRACE);
+        assert!(Dataset::load(&repin(raw.as_bytes()), raw.as_bytes()).is_err());
+        let plan = std::str::from_utf8(PLAN).unwrap().replace("0.8", token);
+        assert!(Plan::parse(plan.as_bytes()).is_err());
+    }
+}
+
+#[test]
+fn rejects_invalid_provenance_or_plan() {
+    for key in ["license", "artifact_sha256", "nir_revision", "layer"] {
+        let mut pin: Value = serde_json::from_slice(PIN).unwrap();
+        pin[key] = json!("");
+        assert!(Dataset::load(&serde_json::to_vec(&pin).unwrap(), TRACE).is_err());
+    }
+    for (key, value) in [
+        ("seeds", json!([1, 1])),
+        ("shift_ticks", json!(3)),
+        ("threshold", json!(0)),
+        ("input_probability", json!(1.1)),
+    ] {
+        let mut plan: Value = serde_json::from_slice(PLAN).unwrap();
+        plan[key] = value;
+        assert!(Plan::parse(&serde_json::to_vec(&plan).unwrap()).is_err());
+    }
+}
+
+fn replay(dataset: &Dataset, plan: &Plan) -> Vec<u8> {
+    let mut buf = Vec::new();
+    runner::run(dataset, plan, &mut buf).unwrap();
+    buf
+}
+
+fn records(bytes: &[u8]) -> Vec<Value> {
+    serde_json::Deserializer::from_slice(bytes)
+        .into_iter()
+        .map(Result::unwrap)
+        .collect()
+}
+
+fn assigned(row: &Value) -> Vec<f64> {
+    row["reward_schedule"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["reward"].as_f64().unwrap())
+        .collect()
+}
+
+fn check_controls(rows: &[Value]) {
+    let baseline = &rows[0];
+    let aligned = &rows[1];
+    assert_eq!(aligned["condition"], "aligned");
+    for row in rows {
+        for field in [
+            "pin",
+            "seed",
+            "training_ids",
+            "initial_state_sha256",
+            "evaluation_rng_after",
+        ] {
+            assert_eq!(row[field], aligned[field], "{field}");
+        }
+        assert_eq!(row["frozen_state_preserved"], true);
+    }
+    for row in &rows[1..] {
+        assert_eq!(row["training_rng_after"], aligned["training_rng_after"]);
+    }
+    assert!(aligned["weight_change_l1"].as_f64().unwrap() > 0.0);
+    assert_eq!(assigned(aligned), [-1., 1., -1., 1.]);
+    assert_eq!(assigned(&rows[2]), [1., -1., 1., -1.]);
+    assert_ne!(assigned(&rows[3]), assigned(aligned));
+    assert_eq!(assigned(&rows[3]).iter().sum::<f64>(), 0.0);
+    assert_eq!(assigned(&rows[4]), assigned(aligned));
+    assert_eq!(
+        rows[4]["reward_schedule"][0]["tick"].as_u64().unwrap() + 1,
+        aligned["reward_schedule"][0]["tick"]
+    );
+    assert_eq!(rows[5]["weight_change_l1"], 0.0);
+    assert_eq!(assigned(&rows[6]), [0., 0., 0., 1.]);
+    assert!(baseline["reward_schedule"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn every_probe_replays_identically_with_matched_controls() {
+    let mut plan = Plan::parse(PLAN).unwrap();
+    plan.seeds.truncate(2);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/external");
+    for name in ["synfire", "mlp", "synfire-cnn", "neurocuda-cnn"] {
+        let pin = fs::read(root.join(format!("{name}.pin.json"))).unwrap();
+        let trace = fs::read(root.join(format!("{name}.json"))).unwrap();
+        let dataset = Dataset::load(&pin, &trace).unwrap();
+        let bytes = replay(&dataset, &plan);
+        assert_eq!(bytes, replay(&dataset, &plan));
+        let rows = records(&bytes);
+        assert_eq!(rows.len(), 14);
+        assert_ne!(
+            rows[0]["initial_state_sha256"],
+            rows[7]["initial_state_sha256"]
+        );
+        for group in rows.as_chunks::<7>().0 {
+            check_controls(group);
+        }
+    }
+}
+
+#[test]
+fn preserves_silent_and_saturated_rows() {
+    let mut dataset = Dataset::load(PIN, TRACE).unwrap();
+    let mut plan = Plan::parse(PLAN).unwrap();
+    plan.seeds.truncate(1);
+    plan.input_probability = 1.0;
+    plan.threshold = 0.001;
+    for row in &mut dataset.samples[7].spikes {
+        row.clear();
+    }
+    let rows = records(&replay(&dataset, &plan));
+    let trial = rows[0]["outputs"].as_array().unwrap();
+    assert_eq!(trial.last().unwrap()["silent"], true);
+    assert_eq!(rows[1]["outputs"][0]["saturated"], false);
+    // A full-length stimulus in a frozen trial can saturate every tick.
+    dataset.samples[6].spikes = dataset.samples[0].spikes.clone();
+    let rows = records(&replay(&dataset, &plan));
+    assert_eq!(rows[0]["outputs"][2]["saturated"], true);
+}

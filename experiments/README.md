@@ -1,6 +1,7 @@
 # Offline experiments
 
 From the checkout root, cache the locked dependencies once if needed. The
+The [paired N-MNIST experiment](nmnist/README.md) uses real event-camera recordings and native CPU reference checks.
 runner is a private test utility with its own lockfile. Replay needs only the
 two JSON files per model, the plan, this checkout and cached Rust crates.
 

@@ -54,7 +54,8 @@ def evaluation_keys(rows):
     return [sample_key(row) for row in rows if row["split"] != "train"]
 
 
-def validate_records(records, manifest, plan, pin, path):
+def validate_records(records, manifest, plan, pin):
+    model = pin["model"]
     training = [row["id"] for row in manifest if row["split"] == "train"]
     evaluation = evaluation_keys(manifest)
     expected = {
@@ -66,9 +67,9 @@ def validate_records(records, manifest, plan, pin, path):
         "plan": serialized_plan(plan),
     }
     for row in records:
-        require_fields(row, expected, path)
+        require_fields(row, expected, model)
         if evaluation_keys(row["outputs"]) != evaluation:
-            raise ValueError(f"{path}: mismatched evaluation samples")
+            raise ValueError(f"{model}: mismatched evaluation samples")
 
 
 def load(path, manifest, plan, model):
@@ -79,7 +80,7 @@ def load(path, manifest, plan, model):
     if list(map(key, records)) != keys:
         raise ValueError(f"{path}: incorrect seed/condition grid")
     pin = json.loads((HERE / f"{model}.pin.json").read_bytes())
-    validate_records(records, manifest, plan, pin, path)
+    validate_records(records, manifest, plan, pin)
     return dict(zip(keys, records))
 
 

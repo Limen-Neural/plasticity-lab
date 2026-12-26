@@ -87,7 +87,7 @@ def encode(value):
     return (json.dumps(value, separators=(",", ":")) + "\n").encode("ascii")
 
 
-def generate(folder, filename, layer, reference):
+def verified_artifact(folder, filename):
     directory = folder.name
     source = (folder / "MANIFEST.toml").read_bytes().replace(b"\r\n", b"\n")
     if sha256(source) != CATALOGS[directory]:
@@ -103,6 +103,11 @@ def generate(folder, filename, layer, reference):
     else:
         model, revision = entry["hf_repo"], entry["hf_revision"]
         license_id = catalog["license"]
+    return data, entry, model, revision, license_id
+
+
+def generate(folder, filename, layer, reference):
+    data, entry, model, revision, license_id = verified_artifact(folder, filename)
     samples = []
     with h5py.File(io.BytesIO(data)) as graph:
         nodes = graph["node/nodes"]

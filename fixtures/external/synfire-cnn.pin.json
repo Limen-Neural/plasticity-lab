@@ -1,0 +1,20 @@
+{
+  "model": "pabogdan/nmnistcnn",
+  "revision": "1.0.0",
+  "license": "BSD-3-Clause",
+  "nir_revision": "f4a15858a152a1ade16ba3097208a462d8074dfb",
+  "artifact": "nmnistcnn-1.0.0.nir",
+  "artifact_sha256": "e2fa55bda7aab5a772485e1b690358bcb825b303eca7dc426e3973937fcb5bcb",
+  "layer": "1",
+  "shape": [
+    16,
+    16,
+    16
+  ],
+  "channels": 4096,
+  "ticks": 4,
+  "timestep": "one discrete update",
+  "reset": "zero per sample and on spike",
+  "preprocessing": "synthetic-v1/first_conv",
+  "trace_sha256": "ee7d468ec04d97db25f61b36c4680a57f6b88512e6403b34c0ddac006b14b7cc"
+}

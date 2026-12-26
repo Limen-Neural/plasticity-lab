@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Generate paired real-event traces after checking the two native CPU references."""
 
+import importlib
 import io
 import json
 import math
-import subprocess
 import sys
 from pathlib import Path
 
-import h5py
-import nir
-import numpy as np
-import sinabs
-import torch
-from torch.nn import functional as F
+# These dependencies are installed only in the experiment environment.
+h5py = importlib.import_module("h5py")
+nir = importlib.import_module("nir")
+np = importlib.import_module("numpy")
+sinabs = importlib.import_module("sinabs")
+torch = importlib.import_module("torch")
+F = importlib.import_module("torch.nn.functional")
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "fixtures" / "external"))
-from generate import REVISION, encode, sha256, verified_artifact
+fixture = importlib.import_module("generate")
+encode, sha256 = fixture.encode, fixture.sha256
 
-NEUROCUDA_SOURCE = "7eee3d69e269f233c5c64b436580c837becf6709"
+NEUROCUDA_SOURCE_SHA = (
+    "203692829b02d776fe292a9514f18fc4ca6176afd792e2cef7f4c0ad158e4a91"
+)
 CHECKPOINT_SHA = "e15cb6123ecfdacdb2946d1debb5b92ac83ce1a803a95deb6d8c15fee3d73377"
 TICKS = 16
 BIN_US = 20_000
@@ -93,14 +97,16 @@ def pooled_prefix(nodes, signal, synfire):
             synfire,
         )
         if pool is not None:
-            node = nodes[pool]
-            size, stride, padding = (
-                tuple(node[key][()]) for key in ("kernel_size", "stride", "padding")
-            )
-            signal = F.avg_pool2d(signal, size, stride, padding)
-            if synfire:
-                signal = signal * math.prod(size)
+            signal = pool_output(nodes[pool], signal, synfire)
     return signal
+
+
+def pool_output(node, signal, synfire):
+    size, stride, padding = (
+        tuple(node[key][()]) for key in ("kernel_size", "stride", "padding")
+    )
+    pooled = F.avg_pool2d(signal, size, stride, padding)
+    return pooled * math.prod(size) if synfire else pooled
 
 
 def reference(model, signal, synfire):
@@ -123,18 +129,19 @@ def reference(model, signal, synfire):
 
 
 def build_neurocuda():
-    revision = subprocess.check_output(
-        ["git", "-C", "neurocuda", "rev-parse", "HEAD"], text=True
+    source = Path("neurocuda/neurocuda")
+    digests = "".join(
+        f"{file.relative_to(source).as_posix()}:{sha256(file.read_bytes())}\n"
+        for file in sorted(source.rglob("*.py"))
     )
-    if revision.strip() != NEUROCUDA_SOURCE:
-        raise ValueError("unexpected NeuroCUDA source revision")
+    if sha256(digests.encode()) != NEUROCUDA_SOURCE_SHA:
+        raise ValueError("unexpected NeuroCUDA source files")
     checkpoint = Path("pytorch_model.bin").read_bytes()
     if sha256(checkpoint) != CHECKPOINT_SHA:
         raise ValueError("unexpected NeuroCUDA checkpoint")
     sys.path.insert(0, str(Path("neurocuda").resolve()))
-    from neurocuda.hub import _build_model
-
-    model = _build_model("neurocuda/cnn-nmnist-snn", "cpu").eval()
+    hub = importlib.import_module("neurocuda.hub")
+    model = hub._build_model("neurocuda/cnn-nmnist-snn", "cpu").eval()
     model.load_state_dict(
         torch.load(io.BytesIO(checkpoint), map_location="cpu", weights_only=True)
     )
@@ -147,47 +154,16 @@ def generate(samples, synfire):
         if synfire
         else ("neurocuda", "huggingface", "neurocuda_cnn_nmnist.nir", "pool3")
     )
-    data, entry, model, revision, license_id = verified_artifact(
+    data, entry, model, revision, license_id = fixture.verified_artifact(
         Path("nir-rs") / "tests" / "fixtures" / catalog, artifact
     )
-    native = build_neurocuda() if not synfire else None
-    rows = []
-    native_active = 0
-    native_size = 0
-    with h5py.File(io.BytesIO(data)) as graph:
-        nodes = graph["node/nodes"]
-        for sample in samples:
-            if synfire:
-                native = sinabs.from_nir(
-                    nir.read(io.BytesIO(data)), batch_size=1
-                ).eval()
-            sample_id = sample["id"]
-            raw = (Path("events") / sample_id).read_bytes()
-            if sha256(raw) != sample["sha256"]:
-                raise ValueError(f"event checksum mismatch for {sample_id}")
-            signal = frames(raw)
-            actual = pooled_prefix(nodes, signal, synfire)
-            expected = reference(native, signal, synfire)
-            shape = (TICKS, 8 if synfire else 128, 4, 4)
-            if actual.shape != shape or expected.shape != shape:
-                raise ValueError(f"{name} {sample_id}: unexpected native pool shape")
-            if not torch.equal(actual > 0, expected > 0):
-                raise ValueError(f"{name} {sample_id}: native pool activity mismatch")
-            torch.testing.assert_close(actual, expected, rtol=1e-6, atol=1e-7)
-            native_active += int((actual > 0).sum())
-            native_size += actual.numel()
-            binary = (actual if synfire else actual[:, ::16]) > 0
-            spikes = [row.flatten().nonzero().flatten().tolist() for row in binary]
-            rows.append(
-                {key: sample[key] for key in ("id", "split", "label")}
-                | {"spikes": spikes}
-            )
+    rows, native_active, native_size = collect_samples(data, samples, synfire)
     trace = encode({"channels": 128, "samples": rows})
     pin = {
         "model": model,
         "revision": revision,
         "license": license_id,
-        "nir_revision": REVISION,
+        "nir_revision": fixture.REVISION,
         "artifact": artifact,
         "artifact_sha256": entry["sha256"],
         "layer": layer,
@@ -206,6 +182,45 @@ def generate(samples, synfire):
     print(
         f"{name} matched {native_size} pooled values, {native_active} active; {sha256(trace)}"
     )
+
+
+def collect_samples(data, samples, synfire):
+    native = None if synfire else build_neurocuda()
+    rows = []
+    active = size = 0
+    with h5py.File(io.BytesIO(data)) as graph:
+        nodes = graph["node/nodes"]
+        for sample in samples:
+            if synfire:
+                native = sinabs.from_nir(
+                    nir.read(io.BytesIO(data)), batch_size=1
+                ).eval()
+            row, pooled = checked_sample(nodes, native, sample, synfire)
+            rows.append(row)
+            active += int((pooled > 0).sum())
+            size += pooled.numel()
+    return rows, active, size
+
+
+def checked_sample(nodes, native, sample, synfire):
+    sample_id = sample["id"]
+    raw = (Path("events") / sample_id).read_bytes()
+    if sha256(raw) != sample["sha256"]:
+        raise ValueError(f"event checksum mismatch for {sample_id}")
+    signal = frames(raw)
+    actual = pooled_prefix(nodes, signal, synfire)
+    expected = reference(native, signal, synfire)
+    shape = (TICKS, 8 if synfire else 128, 4, 4)
+    if (actual.shape, expected.shape) != (shape, shape):
+        raise ValueError(f"{sample_id}: unexpected native pool shape")
+    if not torch.equal(actual > 0, expected > 0):
+        raise ValueError(f"{sample_id}: native pool activity mismatch")
+    torch.testing.assert_close(actual, expected, rtol=1e-6, atol=1e-7)
+    binary = (actual if synfire else actual[:, ::16]) > 0
+    spikes = [row.flatten().nonzero().flatten().tolist() for row in binary]
+    return {key: sample[key] for key in ("id", "split", "label")} | {
+        "spikes": spikes
+    }, actual
 
 
 @torch.inference_mode()

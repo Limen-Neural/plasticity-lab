@@ -3,6 +3,8 @@
 
 import json
 import struct
+from itertools import chain
+from operator import itemgetter
 from pathlib import Path
 from statistics import mean, stdev
 
@@ -27,101 +29,132 @@ def auc(rows):
     return mean((p > n) + 0.5 * (p == n) for p in positive for n in negative)
 
 
+def key(row):
+    return row["seed"], row["condition"]
+
+
+def sample_key(row):
+    return row["id"], row["split"], row["label"]
+
+
+def serialized_plan(plan):
+    result = plan | {"seeds": [str(seed) for seed in plan["seeds"]]}
+    for field in ("input_probability", "reward_lr", "threshold"):
+        result[field] = struct.unpack("f", struct.pack("f", plan[field]))[0]
+    return result
+
+
+def require_fields(row, expected, context):
+    for field, value in expected.items():
+        if row[field] != value:
+            raise ValueError(f"{context}: mismatched {field}")
+
+
+def evaluation_keys(rows):
+    return [sample_key(row) for row in rows if row["split"] != "train"]
+
+
+def validate_records(records, manifest, plan, path):
+    training = [row["id"] for row in manifest if row["split"] == "train"]
+    evaluation = evaluation_keys(manifest)
+    pin = records[0]["pin"]
+    require_fields(pin, {"channels": 128, "ticks": 16}, path)
+    expected = {
+        "schema": "plasticity-lab.replay.v1",
+        "training_ids": training,
+        "pin": pin,
+        "frozen_state_preserved": True,
+        "frozen_ticks_checked": 16 * len(evaluation),
+        "plan": serialized_plan(plan),
+    }
+    for row in records:
+        require_fields(row, expected, path)
+        if evaluation_keys(row["outputs"]) != evaluation:
+            raise ValueError(f"{path}: mismatched evaluation samples")
+
+
 def load(path, manifest, plan):
-    expected_plan = plan | {"seeds": [str(s) for s in plan["seeds"]]}
-    for key in ("input_probability", "reward_lr", "threshold"):
-        expected_plan[key] = struct.unpack("f", struct.pack("f", plan[key]))[0]
     records = [json.loads(line) for line in path.read_text().splitlines()]
     keys = [
         (str(seed), condition) for seed in plan["seeds"] for condition in CONDITIONS
     ]
-    if [(row["seed"], row["condition"]) for row in records] != keys:
+    if list(map(key, records)) != keys:
         raise ValueError(f"{path}: incorrect seed/condition grid")
-    training = [sample["id"] for sample in manifest if sample["split"] == "train"]
-    expected_eval = [
-        (sample["id"], sample["split"], sample["label"])
-        for sample in manifest
-        if sample["split"] != "train"
-    ]
-    for row in records:
-        output = [x for x in row["outputs"] if x["split"] != "train"]
-        if (
-            row["schema"] != "plasticity-lab.replay.v1"
-            or row["training_ids"] != training
-            or [(x["id"], x["split"], x["label"]) for x in output] != expected_eval
-            or row["pin"] != records[0]["pin"]
-            or row["pin"]["channels"] != 128
-            or row["pin"]["ticks"] != 16
-            or not row["frozen_state_preserved"]
-            or row["frozen_ticks_checked"] != 16 * len(expected_eval)
-            or row["plan"] != expected_plan
-        ):
-            raise ValueError(
-                f"{path}: mismatched protocol or failed frozen-state check"
-            )
+    validate_records(records, manifest, plan, path)
     return dict(zip(keys, records))
+
+
+def matching_fields(row, other, fields, context):
+    require_fields(row, {field: other[field] for field in fields}, context)
+
+
+def validate_controls(records):
+    for (seed, condition), row in records.items():
+        initial = records[seed, "untrained"]
+        matching_fields(
+            row, initial, ("initial_state_sha256", "evaluation_rng_after"), seed
+        )
+        if condition != "untrained":
+            matching_fields(
+                row, records[seed, "aligned"], ("training_rng_after",), seed
+            )
+
+
+def held_out(row):
+    return [sample for sample in row["outputs"] if sample["split"] == "held_out"]
+
+
+def spike_rate(rows):
+    return sum(x["spike_count"] for x in rows) / sum(x["ticks"] for x in rows)
+
+
+def report_condition(condition, trials, baseline):
+    scores = [auc(rows) for rows in trials]
+    rates = [spike_rate(rows) for rows in trials]
+    outcomes = list(chain.from_iterable(trials))
+    silent = sum(map(itemgetter("silent"), outcomes))
+    saturated = sum(map(itemgetter("saturated"), outcomes))
+    paired = [score - initial for score, initial in zip(scores, baseline)]
+    print(
+        f"| {condition} | {mean(scores):.4f} | {mean(paired):+.4f} ± {stdev(paired):.4f} "
+        f"| {mean(rates):.4f} | {silent} / {saturated} |"
+    )
+
+    return paired
+
+
+def report_model(records, seeds):
+    model = records[seeds[0], "untrained"]["pin"]["model"]
+    baseline = [auc(held_out(records[seed, "untrained"])) for seed in seeds]
+    print(f"\n{model}")
+    print(
+        "| Condition | AUROC | Gain vs baseline | Readout spikes/tick | Silent / saturated |"
+    )
+    print("| --- | ---: | ---: | ---: | ---: |")
+    gains = {}
+    for condition in CONDITIONS:
+        trials = [held_out(records[seed, condition]) for seed in seeds]
+        gains[condition] = report_condition(condition, trials, baseline)
+    held = held_out(records[seeds[0], "untrained"])
+    feature_rate = sum(x["input_count"] for x in held) / (
+        128 * sum(x["ticks"] for x in held)
+    )
+    paired_gains = ", ".join(f"{gain:+.4f}" for gain in gains["aligned"])
+    print(
+        f"\nHeld-out feature occupancy {feature_rate:.4f}. Aligned gains by seed {paired_gains}."
+    )
 
 
 def summarize(paths):
     manifest = json.loads((HERE / "samples.json").read_bytes())
     plan = json.loads((HERE / "plan.json").read_bytes())
     left, right = (load(path, manifest, plan) for path in paths)
-    for key, a in left.items():
-        b = right[key]
-        for field in ("initial_state_sha256", "evaluation_seed", "reward_schedule"):
-            if a[field] != b[field]:
-                raise ValueError(f"{key}: models differ in {field}")
+    for run, row in left.items():
+        fields = ("initial_state_sha256", "evaluation_seed", "reward_schedule")
+        matching_fields(row, right[run], fields, run)
     for records in (left, right):
-        model = next(iter(records.values()))["pin"]["model"]
-        seeds = [str(seed) for seed in plan["seeds"]]
-        baseline = {}
-        print(f"\n{model}")
-        print(
-            "| Condition | AUROC | Gain vs baseline | Readout spikes/tick | Silent / saturated |"
-        )
-        print("| --- | ---: | ---: | ---: | ---: |")
-        for condition in CONDITIONS:
-            scores, rates = [], []
-            silent = saturated = 0
-            for seed in seeds:
-                row = records[seed, condition]
-                initial = records[seed, "untrained"]
-                if any(
-                    row[field] != initial[field]
-                    for field in ("initial_state_sha256", "evaluation_rng_after")
-                ):
-                    raise ValueError(
-                        f"{model} {seed}: unmatched initialization or evaluation RNG"
-                    )
-                if condition != "untrained" and (
-                    row["training_rng_after"]
-                    != records[seed, "aligned"]["training_rng_after"]
-                ):
-                    raise ValueError(f"{model} {seed}: unmatched training RNG")
-                held = [x for x in row["outputs"] if x["split"] == "held_out"]
-                rates.append(
-                    sum(x["spike_count"] for x in held) / sum(x["ticks"] for x in held)
-                )
-                silent += sum(x["silent"] for x in held)
-                saturated += sum(x["saturated"] for x in held)
-                score = auc(held)
-                if condition == "untrained":
-                    baseline[seed] = score
-                scores.append(score)
-            gains = [score - baseline[seed] for seed, score in zip(seeds, scores)]
-            print(
-                f"| {condition} | {mean(scores):.4f} | {mean(gains):+.4f} ± {stdev(gains):.4f} "
-                f"| {mean(rates):.4f} | {silent} / {saturated} |"
-            )
-            if condition == "aligned":
-                paired_gains = ", ".join(f"{gain:+.4f}" for gain in gains)
-        held = [x for x in initial["outputs"] if x["split"] == "held_out"]
-        feature_rate = sum(x["input_count"] for x in held) / (
-            128 * sum(x["ticks"] for x in held)
-        )
-        print(
-            f"\nHeld-out feature occupancy {feature_rate:.4f}. Aligned gains by seed {paired_gains}."
-        )
+        validate_controls(records)
+        report_model(records, [str(seed) for seed in plan["seeds"]])
 
 
 if __name__ == "__main__":

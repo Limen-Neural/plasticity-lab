@@ -130,7 +130,7 @@ the active features and can differ across models even with identical seeds.
 From the repository root on Linux with Python 3.12 and `uv`, use a fresh
 scratch directory. The script checks the source catalogs and model artifacts
 against the existing [LIM-1189 pins](../../fixtures/external/README.md), checks
-the Hub checkpoint separately, and verifies every recording before inference.
+the NeuroCUDA Python source tree and Hub checkpoint, and verifies every recording before inference.
 The downloaded inputs and generated outputs stay outside the crate.
 
 ```bash

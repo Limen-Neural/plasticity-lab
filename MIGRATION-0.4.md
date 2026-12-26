@@ -36,6 +36,8 @@ neuromod = "0.8"
 limbic-critic = "0.4"
 ```
 
+If your application supplies an RNG for seeded training, add or update its direct `rand = "0.10"` dependency.
+
 Update the direct Neuromod dependency wherever you pass a `SpikingNetwork` or
 `NeuroModulators` into plasticity-lab. Types from Neuromod 0.7 and 0.8 are
 distinct Rust types even when Cargo resolves both versions. The same applies
@@ -89,7 +91,7 @@ public fields directly, such as `vector.dopamine`.
 If your code already receives vectors from a critic, pass them through the
 bridge or use `train_step_from_critic` with the matching critic version.
 For explicit Neuromod values, pass `(&mut network, &stimuli, &modulators)` to
-`train_step_with_modulators`. The seeded variant takes the RNG last.
+`train_step_with_modulators`. For seeded steps, call `train_step_with_modulators_and_rng` with the RNG as the last argument.
 Scalar-reward callers can keep using `train_step` and `run_session`.
 Held-out evaluation still uses the frozen `eval_step*` and `run_eval*` APIs.
 

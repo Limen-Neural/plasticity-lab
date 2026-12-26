@@ -16,7 +16,11 @@ assertions. With `StdRng` seed `0x5EED`, it processed 8 steps at mean reward
 1.0 and emitted 32 spikes (8 per reported neuron). A second run with post-session
 readouts found all 32 reported input weights and all weight deltas finite.
 Weights started at 0.25 and finished in [0.247095376, 0.251897693].
-Maximum absolute drift was 0.002904624, above the README's 0.00001 threshold.
+Maximum absolute drift was 0.002904624. The README starter
+[requires at least one absolute weight delta greater than 0.00001](https://github.com/Limen-Neural/plasticity-lab/blob/4bc1c13c7d4f620e48adb2384d9bf3fb48ea460e/README.md#L127-L133)
+to demonstrate measurable movement during training. The frozen readout
+check applies after training and requires bit-for-bit preservation of the
+learned plasticity state.
 The instrumented replay gave the same values on both Rust versions.
 
 ## Delayed-reward association

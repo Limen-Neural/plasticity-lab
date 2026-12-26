@@ -2,8 +2,15 @@
 
 **Negative result.** The aligned mean was −0.152381. Aligned won zero of
 five paired comparisons, tied once (seed 42) and lost four. The predeclared
-rule required a positive mean **and** at least four strict wins. Neither
-criterion passed. Keep this result in LIM-1425.
+rule required both of the following. Neither criterion passed.
+
+1. The mean of the aligned target rate minus its own off-target rate must
+   exceed zero. The observed mean was −32/210.
+2. The aligned score must strictly exceed the shifted score on at least four
+   seeds. It did so on 0/5.
+
+The separate paired contrast (aligned minus shifted) was also negative at
+−14/210. Keep this result in LIM-1425.
 
 ## Held-out results
 

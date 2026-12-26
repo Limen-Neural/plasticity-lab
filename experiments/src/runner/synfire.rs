@@ -173,14 +173,25 @@ fn held_out_phase_scores() {
         writeln!(table, " {mean:.6} |").unwrap();
         scores.push(numerators);
     }
-    let wins = scores[1]
-        .iter()
-        .zip(&scores[4])
-        .filter(|(a, b)| a > b)
-        .count();
-    let passed = scores[1].iter().sum::<i32>() > 0 && wins >= 4;
-    println!("{table}Aligned wins {wins}/5. Passed {passed}.");
-    assert_eq!(wins, 0);
-    assert!(!passed);
+    check_success_rule(&scores[1], &scores[4]);
+    println!("{table}");
     assert!(REPORT.replace("\r\n", "\n").contains(&table));
+}
+
+fn check_success_rule(aligned: &[i32], shifted: &[i32]) {
+    // All five scores have denominator 42, so use exact sums over 210.
+    let aligned_sum = aligned.iter().sum::<i32>();
+    let contrast_sum = aligned_sum - shifted.iter().sum::<i32>();
+    let wins = aligned.iter().zip(shifted).filter(|(a, b)| a > b).count();
+    let positive_mean = aligned_sum > 0;
+    let enough_wins = wins >= 4;
+
+    assert_eq!(aligned_sum, -32);
+    assert_eq!(contrast_sum, -14);
+    assert_eq!(wins, 0);
+    assert!(!positive_mean);
+    assert!(!enough_wins);
+    println!(
+        "Positive aligned mean {positive_mean}. Aligned wins {wins}/5. Four or more wins {enough_wins}."
+    );
 }

@@ -92,7 +92,10 @@ trial design, seeds and metrics.
 Each JSON line has schema `plasticity-lab.replay.v1`, the entire pin and plan,
 seed, condition, initial-state SHA-256, ordered training IDs, offered reward
 schedule, L1 weight change, frozen-state check and per-sample outputs. RNG
-markers are the next u64 after each phase. Compare training markers among
+markers are the next u64 after each phase. The output encodes `seed`,
+`evaluation_seed`, `plan.seeds` entries and both RNG markers as decimal
+strings so readers using floating-point JSON numbers can join runs exactly.
+Input plans accept unsigned 64-bit seeds as integers or decimal strings. Compare training markers among
 trained controls and evaluation markers across all conditions. Training outputs
 include the quiet tail. The untrained baseline emits only evaluation outputs.
 

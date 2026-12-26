@@ -69,6 +69,8 @@ fn rejects_invalid_provenance_or_plan() {
     }
     for (key, value) in [
         ("seeds", json!([1, 1])),
+        ("seeds", json!([1, "1"])),
+        ("seeds", json!(["18446744073709551616"])),
         ("shift_ticks", json!(0)),
         ("shift_ticks", json!(3)),
         ("threshold", json!(0.049)),
@@ -300,5 +302,26 @@ fn oversized_channels_are_rejected_even_when_shape_and_digest_match() {
             .err()
             .unwrap();
         assert_eq!(err, "invalid trace dimensions");
+    }
+}
+
+#[test]
+fn full_width_seeds_and_rng_markers_round_trip() {
+    let data = Dataset::load(PIN, TRACE).unwrap();
+    let mut plan = Plan::parse(PLAN).unwrap();
+    plan.seeds = vec![1 << 53, (1 << 53) + 1, u64::MAX];
+    let rows = records(&replay(&data, &plan));
+    assert_eq!(rows.len(), 21);
+    for (group, seed) in rows.as_chunks::<7>().0.iter().zip(&plan.seeds) {
+        let row = &group[1];
+        assert_eq!(row["seed"], seed.to_string());
+        assert_eq!(row["evaluation_seed"], (seed ^ 0xE7A1_0000).to_string());
+        for key in ["training_rng_after", "evaluation_rng_after"] {
+            let text = row[key].as_str().unwrap();
+            assert_eq!(text.parse::<u64>().unwrap().to_string(), text);
+        }
+        assert_eq!(row["plan"]["seeds"][1], "9007199254740993");
+        let decoded = Plan::parse(&serde_json::to_vec(&row["plan"]).unwrap()).unwrap();
+        assert_eq!(decoded.seeds, plan.seeds);
     }
 }

@@ -186,6 +186,7 @@ pub struct RewardEvent {
 pub struct Plan {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reward_events: Option<Vec<RewardEvent>>,
+    #[serde(with = "seeds")]
     pub seeds: Vec<u64>,
     pub delay_ticks: usize,
     pub shift_ticks: usize,
@@ -220,5 +221,31 @@ impl Plan {
             return Err("input probability must be in (0.01, 1]".into());
         }
         Ok(())
+    }
+}
+
+// Keep JSONL identifiers exact even in consumers that parse numbers as doubles.
+mod seeds {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Seed {
+        Number(u64),
+        Decimal(String),
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u64>, D::Error> {
+        Vec::<Seed>::deserialize(d)?
+            .into_iter()
+            .map(|seed| match seed {
+                Seed::Number(value) => Ok(value),
+                Seed::Decimal(text) => text.parse::<u64>().map_err(D::Error::custom),
+            })
+            .collect()
+    }
+
+    pub fn serialize<S: Serializer>(values: &[u64], s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(values.iter().map(u64::to_string))
     }
 }

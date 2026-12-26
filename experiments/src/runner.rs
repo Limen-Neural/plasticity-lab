@@ -269,9 +269,10 @@ fn record(
     }
     Ok(json!({
         "schema":"plasticity-lab.replay.v1", "pin":data.pin, "plan":plan,
-        "seed":seed, "evaluation_seed":evaluation_seed, "condition":condition,
+        "seed":seed.to_string(), "evaluation_seed":evaluation_seed.to_string(), "condition":condition,
         "initial_state_sha256":initial_state,
-        "training_rng_after":training_rng_after, "evaluation_rng_after":session.rng.random::<u64>(),
+        "training_rng_after":training_rng_after.to_string(),
+        "evaluation_rng_after":session.rng.random::<u64>().to_string(),
         "training_ids":training.iter().map(|t| &t.sample.id).collect::<Vec<_>>(),
         "reward_schedule":schedule, "weight_change_l1":delta,
         "frozen_ticks_checked": session.frozen_ticks_checked,

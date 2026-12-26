@@ -183,6 +183,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
+            experiments/target
           key: ${{ runner.os }}-cargo-msrv-${{ steps.msrv.outputs.version }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-msrv-${{ steps.msrv.outputs.version }}-
 

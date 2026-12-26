@@ -83,7 +83,10 @@ impl Pin {
         if self.shape.is_empty() || dimensions != Some(channels) {
             return Err("shape does not match trace channels".into());
         }
-        if self.channels != channels || self.channels == 0 || self.ticks == 0 {
+        if self.channels != channels {
+            return Err("pin and trace channel counts differ".into());
+        }
+        if self.channels == 0 || self.ticks == 0 {
             return Err("invalid trace dimensions".into());
         }
         Ok(())
@@ -102,9 +105,11 @@ impl Pin {
         ]
         .iter()
         .any(|s| s.trim().is_empty());
-        if missing || !hex_digest(&self.artifact_sha256, 64) || !hex_digest(&self.nir_revision, 40)
-        {
+        if missing {
             return Err("incomplete model provenance".into());
+        }
+        if !hex_digest(&self.artifact_sha256, 64) || !hex_digest(&self.nir_revision, 40) {
+            return Err("invalid artifact digest or source revision".into());
         }
         Ok(())
     }
@@ -112,15 +117,32 @@ impl Pin {
 
 fn validate_samples(samples: &[Sample], ticks: usize, channels: usize) -> Result<(), String> {
     let mut ids = HashSet::new();
-    let mut counts = [[0usize; 2]; 3];
+    let [mut train, mut development, mut held_out] = [[0usize; 2]; 3];
     for sample in samples {
         if sample.id.trim().is_empty() || !ids.insert(sample.id.as_str()) {
             return Err("blank or repeated sample ID across splits".into());
         }
         validate_sample(sample, ticks, channels)?;
-        counts[sample.split as usize][sample.label as usize] += 1;
+        let counts = match sample.split {
+            Split::Train => &mut train,
+            Split::Development => &mut development,
+            Split::HeldOut => &mut held_out,
+        };
+        counts[sample.label as usize] += 1;
     }
-    if counts.iter().flatten().any(|&n| n == 0) || counts[0][0] != counts[0][1] {
+    validate_balance(train, development, held_out)
+}
+
+fn validate_balance(
+    train: [usize; 2],
+    development: [usize; 2],
+    held_out: [usize; 2],
+) -> Result<(), String> {
+    if [train, development, held_out]
+        .iter()
+        .any(|pair| pair.contains(&0))
+        || train[0] != train[1]
+    {
         return Err("need both labels in every split and balanced training".into());
     }
     Ok(())
@@ -146,7 +168,16 @@ fn hex_digest(value: &str, length: usize) -> bool {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+pub struct RewardEvent {
+    pub id: String,
+    pub tick: usize,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Plan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reward_events: Option<Vec<RewardEvent>>,
     pub seeds: Vec<u64>,
     pub delay_ticks: usize,
     pub shift_ticks: usize,
@@ -174,11 +205,11 @@ impl Plan {
         if !(0.05..=0.50).contains(&self.threshold) {
             return Err("unpinned LIF threshold must be in [0.05, 0.50]".into());
         }
-        let positive = [self.input_probability, self.reward_lr]
-            .iter()
-            .all(|x| x.is_finite() && *x > 0.0);
-        if !positive || self.input_probability <= 0.01 || self.input_probability > 1.0 {
-            return Err("invalid readout configuration".into());
+        if !self.reward_lr.is_finite() || self.reward_lr <= 0.0 {
+            return Err("reward learning rate must be finite and positive".into());
+        }
+        if !(self.input_probability > 0.01 && self.input_probability <= 1.0) {
+            return Err("input probability must be in (0.01, 1]".into());
         }
         Ok(())
     }

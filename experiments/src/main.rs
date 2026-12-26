@@ -9,14 +9,20 @@ mod tests;
 
 use input::{Dataset, Plan};
 use std::{
-    env::args_os,
     fs,
     io::{self, Write},
     path::PathBuf,
 };
 
+const USAGE: &str = "usage: offline-replay PLAN.json TRACE.json";
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let (plan, dataset) = load_inputs(args_os().skip(1).map(PathBuf::from).collect())?;
+    let mut args = pico_args::Arguments::from_env();
+    if args.contains(["-h", "--help"]) {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    let (plan, dataset) = load_inputs(args.finish().into_iter().map(PathBuf::from).collect())?;
     let mut output = io::BufWriter::new(io::stdout().lock());
     runner::run(&dataset, &plan, &mut output)?;
     output.flush()?;
@@ -25,7 +31,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 fn load_inputs(args: Vec<PathBuf>) -> Result<(Plan, Dataset), Box<dyn std::error::Error>> {
     let [plan_file, trace_file] = args.as_slice() else {
-        return Err("usage: offline-replay PLAN.json TRACE.json".into());
+        return Err(USAGE.into());
     };
     let plan = Plan::parse(&fs::read(plan_file)?)?;
     let pin_file = trace_file.with_extension("pin.json");

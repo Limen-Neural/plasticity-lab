@@ -190,3 +190,44 @@ fn preserves_silent_and_saturated_rows() {
     let rows = records(&replay(&dataset, &plan));
     assert!(rows[0]["outputs"][2]["saturated"].as_bool().unwrap());
 }
+
+const EVENTS: &[u8] = include_bytes!("../synfire-events.json");
+
+#[test]
+fn synfire_rewards_target_events_during_continuing_input() {
+    let data = Dataset::load(PIN, TRACE).unwrap();
+    let plan = Plan::parse(EVENTS).unwrap();
+    let rows = records(&replay(&data, &plan));
+    check_controls(&rows);
+    for (i, event) in plan.reward_events.as_ref().unwrap().iter().enumerate() {
+        let sample = &data.samples[i];
+        let start = if sample.label == 1 { 0 } else { 20 };
+        assert_eq!(
+            sample.spikes[event.tick],
+            (start..start + 10).collect::<Vec<_>>()
+        );
+        for (condition, delay) in [(1, 2), (4, 1)] {
+            let payout = &rows[condition]["reward_schedule"][i];
+            assert_eq!(payout["id"], sample.id);
+            assert_eq!(payout["tick"], event.tick + delay);
+            assert!(!sample.spikes[event.tick + delay].is_empty());
+        }
+    }
+}
+
+#[test]
+fn mismatched_events_fail_before_output() {
+    let data = Dataset::load(PIN, TRACE).unwrap();
+    for (field, value) in [
+        ("/reward_events", json!([])),
+        ("/reward_events/0/id", json!("probe-7")),
+        ("/reward_events/0/tick", json!(20)),
+    ] {
+        let mut source: Value = serde_json::from_slice(EVENTS).unwrap();
+        *source.pointer_mut(field).unwrap() = value;
+        let plan = Plan::parse(&serde_json::to_vec(&source).unwrap()).unwrap();
+        let mut output = Vec::new();
+        assert!(runner::run(&data, &plan, &mut output).is_err());
+        assert!(output.is_empty());
+    }
+}

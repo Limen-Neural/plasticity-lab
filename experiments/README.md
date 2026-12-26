@@ -53,7 +53,7 @@ quiet steps and one payout step. Reward pulses last one step. Conditions are
 - `aligned` assigns +1 to label 1 and −1 to label 0.
 - `reversed` negates each assignment.
 - `shuffled` permutes assignments while preserving balance and excluding the original assignment.
-- `shifted` advances payout by shift_ticks within the same silent tail.
+- `shifted` advances payout by shift_ticks on the same input.
 - `modulation_disabled` offers aligned rewards with reward modulation off.
 - `final_reward_only` pays only the last training sample.
 
@@ -62,6 +62,28 @@ RNG stream. Each starts with fresh runtime and restored traces/modulators.
 The record includes the number of ticks checked. Every evaluation tick must
 preserve the trained plasticity bits, including all weights. Drift aborts replay
 and reports the sample and tick.
+
+## Timing a reward inside a trace
+
+By default the anchor is the first tick after the trace. An optional
+`reward_events` list instead supplies a zero-based anchor tick inside each
+training sample, in training ID order. Each sample still has one pulse and the
+same tail length. The payout tick is anchor + delay_ticks, less shift_ticks
+for the shifted control. The shift cannot exceed the delay. The event selects
+timing only, with polarity still determined by the label and condition.
+
+For the LIM-1197 timing smoke check, run this one-seed plan.
+
+```sh
+cargo +1.88.0 run --locked --offline --manifest-path experiments/Cargo.toml -- experiments/synfire-events.json fixtures/external/synfire.json > events.jsonl
+```
+
+The positive events mark channels 0–9 on their second pass. The negative
+events mark channels 20–29 on their second pass. With seed 7, probe-1 has
+a positive event at tick 6, paid at 8 aligned and 7 shifted. Both ticks
+have continuing input. The trace, seed, initial state and RNG streams are
+matched. This checks wiring only. LIM-1197 owns the final phase choice,
+trial design, seeds and metrics.
 
 ## Raw results
 

@@ -34,10 +34,10 @@ const CONDITIONS: [Condition; 7] = [
     Condition::FinalRewardOnly,
 ];
 
-fn rewards(training: &[&Sample], condition: Condition, seed: u64) -> Vec<f32> {
+fn rewards(training: &[Trial<'_>], condition: Condition, seed: u64) -> Vec<f32> {
     let mut values: Vec<_> = training
         .iter()
-        .map(|s| 2.0 * f32::from(s.label) - 1.0)
+        .map(|s| 2.0 * f32::from(s.sample.label) - 1.0)
         .collect();
     match condition {
         Condition::Reversed => values.iter_mut().for_each(|v| *v = -*v),
@@ -187,37 +187,61 @@ impl<'a> Session<'a> {
     }
 }
 
+struct Trial<'a> {
+    sample: &'a Sample,
+    anchor: usize,
+}
+
+fn trials<'a>(data: &'a Dataset, plan: &Plan) -> Result<Vec<Trial<'a>>> {
+    let mut trials: Vec<_> = data
+        .samples
+        .iter()
+        .filter(|s| s.split == Split::Train)
+        .map(|sample| Trial {
+            sample,
+            anchor: data.pin.ticks,
+        })
+        .collect();
+    if let Some(events) = &plan.reward_events {
+        if events.len() != trials.len() {
+            return Err("expected one reward event per training sample".into());
+        }
+        for (trial, event) in trials.iter_mut().zip(events) {
+            if event.id != trial.sample.id || event.tick >= data.pin.ticks {
+                return Err(format!("invalid reward event for {}", trial.sample.id).into());
+            }
+            trial.anchor = event.tick;
+        }
+    }
+    Ok(trials)
+}
+
 fn train_trials<'a>(
     session: &mut Session<'_>,
-    data: &'a Dataset,
+    training: &[Trial<'a>],
     condition: Condition,
     seed: u64,
 ) -> Result<(Vec<Output<'a>>, Vec<serde_json::Value>)> {
     let mut outputs = Vec::new();
-    let training: Vec<_> = data
-        .samples
-        .iter()
-        .filter(|s| s.split == Split::Train)
-        .collect();
-
     let mut schedule = Vec::new();
-    let shift = if condition == Condition::Shifted {
-        session.plan.shift_ticks
-    } else {
-        0
-    };
-    let payout = data.pin.ticks + session.plan.delay_ticks - shift;
-    if condition != Condition::Untrained {
-        for (sample, reward) in training.iter().zip(rewards(&training, condition, seed)) {
-            outputs.push(session.train(sample, reward, payout)?);
-            schedule.push(json!({"id":sample.id,"tick":payout,"reward":reward}));
-        }
+    if condition == Condition::Untrained {
+        return Ok((outputs, schedule));
+    }
+    let mut delay = session.plan.delay_ticks;
+    if condition == Condition::Shifted {
+        delay -= session.plan.shift_ticks;
+    }
+    for (trial, reward) in training.iter().zip(rewards(training, condition, seed)) {
+        let payout = trial.anchor + delay;
+        outputs.push(session.train(trial.sample, reward, payout)?);
+        schedule.push(json!({"id":trial.sample.id,"tick":payout,"reward":reward}));
     }
     Ok((outputs, schedule))
 }
 
 fn record(
     data: &Dataset,
+    training: &[Trial<'_>],
     plan: &Plan,
     seed: u64,
     condition: Condition,
@@ -225,7 +249,7 @@ fn record(
     let mut session = Session::new(data.pin.channels, plan, seed, condition);
     let initial = session.net.neurons[0].weights.clone();
     let initial_state = format!("{:x}", Sha256::digest(serde_json::to_vec(&session.net)?));
-    let (mut outputs, schedule) = train_trials(&mut session, data, condition, seed)?;
+    let (mut outputs, schedule) = train_trials(&mut session, training, condition, seed)?;
     let training_rng_after = session.rng.random::<u64>();
     let weights = &session.net.neurons[0].weights;
     let delta: f64 = initial
@@ -247,7 +271,7 @@ fn record(
         "seed":seed, "evaluation_seed":evaluation_seed, "condition":condition,
         "initial_state_sha256":initial_state,
         "training_rng_after":training_rng_after, "evaluation_rng_after":session.rng.random::<u64>(),
-        "training_ids":data.samples.iter().filter(|s| s.split == Split::Train).map(|s| &s.id).collect::<Vec<_>>(),
+        "training_ids":training.iter().map(|t| &t.sample.id).collect::<Vec<_>>(),
         "reward_schedule":schedule, "weight_change_l1":delta,
         "frozen_ticks_checked": session.frozen_ticks_checked,
         "frozen_state_preserved": session.frozen_ticks_checked > 0 && plasticity_bits(&session.net) == frozen,
@@ -262,9 +286,13 @@ pub fn run(data: &Dataset, plan: &Plan, writer: &mut impl Write) -> Result<()> {
         .and_then(|n| n.checked_add(1))
         .filter(|&ticks| i64::try_from(ticks).is_ok())
         .ok_or("trial duration overflow")?;
+    let training = trials(data, plan)?;
     for &seed in &plan.seeds {
         for condition in CONDITIONS {
-            serde_json::to_writer(&mut *writer, &record(data, plan, seed, condition)?)?;
+            serde_json::to_writer(
+                &mut *writer,
+                &record(data, &training, plan, seed, condition)?,
+            )?;
             writeln!(writer)?;
         }
     }

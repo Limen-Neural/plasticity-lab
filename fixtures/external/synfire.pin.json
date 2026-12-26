@@ -1,0 +1,18 @@
+{
+  "model": "pabogdan/ifsynfire",
+  "revision": "0.1.0",
+  "license": "BSD-3-Clause",
+  "nir_revision": "f4a15858a152a1ade16ba3097208a462d8074dfb",
+  "artifact": "ifsynfire-0.1.0.nir",
+  "artifact_sha256": "62be4ef638af7ba5dba85f2254083ec98257c838d9dcd6c7c0a7dbe1a3c20d70",
+  "layer": "neurons",
+  "shape": [
+    50
+  ],
+  "channels": 50,
+  "ticks": 20,
+  "timestep": "one discrete update",
+  "reset": "zero per sample and on spike",
+  "preprocessing": "synthetic-v1/synfire",
+  "trace_sha256": "9ac98fb5d6229b1db733041022946e50edf7d43f2e507e84b62a11ee4553735f"
+}

@@ -138,6 +138,11 @@ fn validate_balance(
     development: [usize; 2],
     held_out: [usize; 2],
 ) -> Result<(), String> {
+    if train[0] < 2 {
+        return Err(
+            "distinct shuffled rewards require at least two training samples per label".into(),
+        );
+    }
     if [train, development, held_out]
         .iter()
         .any(|pair| pair.contains(&0))

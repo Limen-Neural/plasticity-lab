@@ -27,7 +27,8 @@ A trace has a channel count and ordered samples. Each sample has a unique ID,
 a split (`train`, `development`, `held_out`), a binary label and an array
 of ticks. Each tick is a strictly increasing list of zero-based spike indices.
 Use an empty list for a quiet tick. All samples share the pin's duration and
-flattened shape. Supply both labels in every split and balance training labels.
+flattened shape. Supply both labels in every split and balance training labels
+with at least two training samples per label.
 Keep preprocessing external. To test order sensitivity, reorder the training
 samples and update the trace digest in a separate pin.
 
@@ -52,7 +53,7 @@ quiet steps and one payout step. Reward pulses last one step. Conditions are
 - `untrained` skips training.
 - `aligned` assigns +1 to label 1 and −1 to label 0.
 - `reversed` negates each assignment.
-- `shuffled` permutes assignments while preserving balance and excluding the original assignment.
+- `shuffled` permutes assignments while preserving balance and excluding both aligned and reversed assignments.
 - `shifted` advances payout by shift_ticks on the same input.
 - `modulation_disabled` offers aligned rewards with reward modulation off.
 - `final_reward_only` pays only the last training sample.

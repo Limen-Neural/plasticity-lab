@@ -130,6 +130,7 @@ fn check_controls(rows: &[Value]) {
     assert_eq!(assigned(aligned), [-1., 1., -1., 1.]);
     assert_eq!(assigned(&rows[2]), [1., -1., 1., -1.]);
     assert_ne!(assigned(&rows[3]), assigned(aligned));
+    assert_ne!(assigned(&rows[3]), assigned(&rows[2]));
     assert_eq!(assigned(&rows[3]).iter().sum::<f64>(), 0.0);
     assert_eq!(assigned(&rows[4]), assigned(aligned));
     assert_eq!(
@@ -196,7 +197,7 @@ const EVENTS: &[u8] = include_bytes!("../synfire-events.json");
 #[test]
 fn synfire_rewards_target_events_during_continuing_input() {
     let data = Dataset::load(PIN, TRACE).unwrap();
-    let plan = Plan::parse(EVENTS).unwrap();
+    let mut plan = Plan::parse(EVENTS).unwrap();
     let rows = records(&replay(&data, &plan));
     check_controls(&rows);
     for (i, event) in plan.reward_events.as_ref().unwrap().iter().enumerate() {
@@ -213,6 +214,19 @@ fn synfire_rewards_target_events_during_continuing_input() {
             assert!(!sample.spikes[event.tick + delay].is_empty());
         }
     }
+    // Same plan and input, but pay after the trace. A schedule-only change
+    // would leave the learned weight deltas identical.
+    plan.reward_events = None;
+    let tail = records(&replay(&data, &plan));
+    for i in [1, 4] {
+        assert_eq!(
+            rows[i]["initial_state_sha256"],
+            tail[i]["initial_state_sha256"]
+        );
+        assert_eq!(rows[i]["training_rng_after"], tail[i]["training_rng_after"]);
+        assert_ne!(rows[i]["weight_change_l1"], tail[i]["weight_change_l1"]);
+    }
+    assert_ne!(rows[1]["weight_change_l1"], rows[4]["weight_change_l1"]);
 }
 
 #[test]
@@ -230,4 +244,17 @@ fn mismatched_events_fail_before_output() {
         assert!(runner::run(&data, &plan, &mut output).is_err());
         assert!(output.is_empty());
     }
+}
+
+#[test]
+fn shuffled_control_differs_from_both_fixed_assignments() {
+    let mut plan = Plan::parse(PLAN).unwrap();
+    plan.seeds = vec![16]; // The first accepted non-identity permutation used to be reversed.
+    let data = Dataset::load(PIN, TRACE).unwrap();
+    check_controls(&records(&replay(&data, &plan)));
+
+    let mut trace: Value = serde_json::from_slice(TRACE).unwrap();
+    trace["samples"].as_array_mut().unwrap().drain(..2);
+    let bytes = serde_json::to_vec(&trace).unwrap();
+    assert!(Dataset::load(&repin(&bytes), &bytes).is_err());
 }

@@ -44,8 +44,9 @@ fn rewards(training: &[Trial<'_>], condition: Condition, seed: u64) -> Vec<f32> 
         Condition::Shuffled => {
             let mut rng = StdRng::seed_from_u64(seed ^ 0x5AFF);
             let aligned = values.clone();
-            // A balanced training split always has at least two assignments.
-            while values == aligned {
+            let reversed: Vec<_> = aligned.iter().map(|v| -v).collect();
+            // Two or more samples of each label guarantee other permutations.
+            while values == aligned || values == reversed {
                 values.shuffle(&mut rng);
             }
         }
@@ -202,16 +203,17 @@ fn trials<'a>(data: &'a Dataset, plan: &Plan) -> Result<Vec<Trial<'a>>> {
             anchor: data.pin.ticks,
         })
         .collect();
-    if let Some(events) = &plan.reward_events {
-        if events.len() != trials.len() {
-            return Err("expected one reward event per training sample".into());
+    let Some(events) = &plan.reward_events else {
+        return Ok(trials);
+    };
+    if events.len() != trials.len() {
+        return Err("expected one reward event per training sample".into());
+    }
+    for (trial, event) in trials.iter_mut().zip(events) {
+        if event.id != trial.sample.id || event.tick >= data.pin.ticks {
+            return Err(format!("invalid reward event for {}", trial.sample.id).into());
         }
-        for (trial, event) in trials.iter_mut().zip(events) {
-            if event.id != trial.sample.id || event.tick >= data.pin.ticks {
-                return Err(format!("invalid reward event for {}", trial.sample.id).into());
-            }
-            trial.anchor = event.tick;
-        }
+        trial.anchor = event.tick;
     }
     Ok(trials)
 }
@@ -243,8 +245,7 @@ fn record(
     data: &Dataset,
     training: &[Trial<'_>],
     plan: &Plan,
-    seed: u64,
-    condition: Condition,
+    (seed, condition): (u64, Condition),
 ) -> Result<serde_json::Value> {
     let mut session = Session::new(data.pin.channels, plan, seed, condition);
     let initial = session.net.neurons[0].weights.clone();
@@ -291,7 +292,7 @@ pub fn run(data: &Dataset, plan: &Plan, writer: &mut impl Write) -> Result<()> {
         for condition in CONDITIONS {
             serde_json::to_writer(
                 &mut *writer,
-                &record(data, &training, plan, seed, condition)?,
+                &record(data, &training, plan, (seed, condition))?,
             )?;
             writeln!(writer)?;
         }

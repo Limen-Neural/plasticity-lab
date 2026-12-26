@@ -15,7 +15,7 @@ checks exported NIR bytes against the corresponding source catalog before use.
 
 From Plasticity Lab with Python 3.12, NumPy 2.3.5 and h5py 3.15.1 installed,
 pass a local nir-rs checkout with the pinned catalogs and graphs. Omit `--check`
-to regenerate. Only regeneration needs these dependencies.
+to regenerate. Both checking and regeneration require these dependencies. Rust replay reads the committed JSON directly.
 
 ```sh
 python3 fixtures/external/generate.py /path/to/nir-rs --check
@@ -33,7 +33,7 @@ C order. Empty lists preserve quiet ticks. Reproduction checks these derived
 inputs under the stated conventions. Source-runtime parity is untested.
 
 For sample index i from 0 through 7, the binary probe label is i modulo 2.
-Indices 0–3 train, 4–5 develop and 6–7 evaluate. IDs are local to a trace,
+Indices 0–3 use `train`, 4–5 use `development` and 6–7 use `held_out`. IDs are local to a trace,
 with corresponding IDs on both CNNs using identical synthetic events.
 
 | Probe | Input and trace |

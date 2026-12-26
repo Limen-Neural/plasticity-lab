@@ -54,6 +54,10 @@ def mlp(nodes, sample):
     image = np.zeros((28, 28))
     column = 4 + (sample // 2) + 14 * (sample % 2)
     image[4:24, column:column + 3] = 1
+    return mlp_spikes(nodes, image)
+
+
+def mlp_spikes(nodes, image):
     voltage = [np.zeros(256), np.zeros(256)]
     for _ in range(16):
         signal = image.ravel()

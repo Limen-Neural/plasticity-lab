@@ -17,13 +17,22 @@ use std::{
 const USAGE: &str = "usage: offline-replay PLAN.json TRACE.json";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = pico_args::Arguments::from_env();
+    run_cli(
+        pico_args::Arguments::from_env(),
+        io::BufWriter::new(io::stdout().lock()),
+    )
+}
+
+fn run_cli(
+    mut args: pico_args::Arguments,
+    mut output: impl Write,
+) -> Result<(), Box<dyn std::error::Error>> {
     if args.contains(["-h", "--help"]) {
-        println!("{USAGE}");
+        writeln!(output, "{USAGE}")?;
+        output.flush()?;
         return Ok(());
     }
     let (plan, dataset) = load_inputs(args.finish().into_iter().map(PathBuf::from).collect())?;
-    let mut output = io::BufWriter::new(io::stdout().lock());
     runner::run(&dataset, &plan, &mut output)?;
     output.flush()?;
     Ok(())

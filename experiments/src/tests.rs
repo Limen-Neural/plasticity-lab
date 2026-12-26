@@ -69,6 +69,7 @@ fn rejects_invalid_provenance_or_plan() {
     }
     for (key, value) in [
         ("seeds", json!([1, 1])),
+        ("shift_ticks", json!(0)),
         ("shift_ticks", json!(3)),
         ("threshold", json!(0.049)),
         ("threshold", json!(0.51)),
@@ -257,4 +258,47 @@ fn shuffled_control_differs_from_both_fixed_assignments() {
     trace["samples"].as_array_mut().unwrap().drain(..2);
     let bytes = serde_json::to_vec(&trace).unwrap();
     assert!(Dataset::load(&repin(&bytes), &bytes).is_err());
+}
+
+#[test]
+fn cli_resolves_adjacent_pin_and_streams_json_lines() -> Result<(), Box<dyn std::error::Error>> {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let args = pico_args::Arguments::from_vec(vec![
+        root.join("synfire-events.json").into_os_string(),
+        root.join("../fixtures/external/synfire.json")
+            .into_os_string(),
+    ]);
+    let mut output = Vec::new();
+    run_cli(args, &mut output)?;
+    let rows: Vec<Value> = std::str::from_utf8(&output)?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(rows.len(), 7);
+    check_controls(&rows);
+    output.clear();
+    assert!(run_cli(pico_args::Arguments::from_vec(vec![]), &mut output).is_err());
+    assert!(output.is_empty());
+    run_cli(
+        pico_args::Arguments::from_vec(vec!["--help".into()]),
+        &mut output,
+    )?;
+    assert_eq!(std::str::from_utf8(&output)?.trim(), USAGE);
+    Ok(())
+}
+
+#[test]
+fn oversized_channels_are_rejected_even_when_shape_and_digest_match() {
+    for channels in [65_537, usize::MAX] {
+        let mut trace: Value = serde_json::from_slice(TRACE).unwrap();
+        trace["channels"] = json!(channels);
+        let bytes = serde_json::to_vec(&trace).unwrap();
+        let mut pin: Value = serde_json::from_slice(&repin(&bytes)).unwrap();
+        pin["channels"] = json!(channels);
+        pin["shape"] = json!([channels]);
+        let err = Dataset::load(&serde_json::to_vec(&pin).unwrap(), &bytes)
+            .err()
+            .unwrap();
+        assert_eq!(err, "invalid trace dimensions");
+    }
 }

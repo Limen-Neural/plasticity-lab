@@ -27,7 +27,8 @@ A trace has a channel count and ordered samples. Each sample has a unique ID,
 a split (`train`, `development`, `held_out`), a binary label and an array
 of ticks. Each tick is a strictly increasing list of zero-based spike indices.
 Use an empty list for a quiet tick. All samples share the pin's duration and
-flattened shape. Supply both labels in every split and balance training labels
+flattened shape. The dense readout supports 1 through 65,536 channels.
+Supply both labels in every split and balance training labels
 with at least two training samples per label.
 Keep preprocessing external. To test order sensitivity, reorder the training
 samples and update the trace digest in a separate pin.
@@ -70,7 +71,7 @@ By default the anchor is the first tick after the trace. An optional
 `reward_events` list instead supplies a zero-based anchor tick inside each
 training sample, in training ID order. Each sample still has one pulse and the
 same tail length. The payout tick is anchor + delay_ticks, less shift_ticks
-for the shifted control. The shift cannot exceed the delay. The event selects
+for the shifted control. Set `shift_ticks` in `1..=delay_ticks`. The event selects
 timing only, with polarity still determined by the label and condition.
 
 For the LIM-1197 timing smoke check, run this one-seed plan.

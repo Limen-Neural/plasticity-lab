@@ -68,6 +68,9 @@ impl Dataset {
     }
 }
 
+// Sparse traces fan out into dense weights, eligibility and input buffers.
+const MAX_CHANNELS: usize = 65_536;
+
 impl Pin {
     fn validate(&self, channels: usize) -> Result<(), String> {
         self.validate_dimensions(channels)?;
@@ -86,7 +89,7 @@ impl Pin {
         if self.channels != channels {
             return Err("pin and trace channel counts differ".into());
         }
-        if self.channels == 0 || self.ticks == 0 {
+        if !(1..=MAX_CHANNELS).contains(&channels) || self.ticks == 0 {
             return Err("invalid trace dimensions".into());
         }
         Ok(())

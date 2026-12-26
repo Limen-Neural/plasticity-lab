@@ -15,7 +15,7 @@ checks exported NIR bytes against the corresponding source catalog before use.
 
 From Plasticity Lab with Python 3.12, NumPy 2.3.5 and h5py 3.15.1 installed,
 pass a local nir-rs checkout with the pinned catalogs and graphs. Omit `--check`
-to regenerate. Both checking and regeneration require these dependencies. Rust replay reads the committed JSON directly.
+to regenerate. Both checking and regeneration require these dependencies. Downstream Rust consumers can replay the committed JSON without Python.
 
 ```sh
 python3 fixtures/external/generate.py /path/to/nir-rs --check

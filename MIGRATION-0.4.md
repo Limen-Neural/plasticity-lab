@@ -51,6 +51,10 @@ then load and validate that export with Neuromod 0.8 before resuming. Added
 serialized fields can cause 0.8 to reject the old bytes or read later fields
 in an enclosing record at the wrong offsets. See the [Neuromod 0.8.0 changelog](https://github.com/Limen-Neural/neuromod/blob/v0.8.0/CHANGELOG.md#080---2026-12-14).
 
+For seeded training, preserve the caller-owned RNG state at the checkpoint
+position and restore it with a compatible RNG implementation. Verify replay
+against your own fixture after upgrading.
+
 ## Update explicit critic vector construction
 
 Replace Limbic Critic 0.3 struct literals with the 0.4 constructor. The

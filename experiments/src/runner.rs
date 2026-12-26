@@ -310,3 +310,6 @@ pub fn run(data: &Dataset, plan: &Plan, writer: &mut impl Write) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod synfire;

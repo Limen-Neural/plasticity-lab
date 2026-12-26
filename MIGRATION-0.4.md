@@ -42,6 +42,15 @@ distinct Rust types even when Cargo resolves both versions. The same applies
 to critic types from Limbic Critic 0.3 and 0.4. Refresh your lockfile and use
 `cargo tree -d` to find any remaining duplicate versions.
 
+## Migrate binary checkpoints before upgrading
+
+If your application stores a Neuromod 0.7 `SpikingNetwork` in bincode or
+postcard, decode the entire checkpoint with the original 0.7 dependency and
+serialization settings. Export it to a self-describing format such as JSON,
+then load and validate that export with Neuromod 0.8 before resuming. Added
+serialized fields can cause 0.8 to reject the old bytes or read later fields
+in an enclosing record at the wrong offsets. See the [Neuromod 0.8.0 changelog](https://github.com/Limen-Neural/neuromod/blob/v0.8.0/CHANGELOG.md#080---2026-12-14).
+
 ## Update explicit critic vector construction
 
 Replace Limbic Critic 0.3 struct literals with the 0.4 constructor. The

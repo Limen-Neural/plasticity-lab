@@ -70,20 +70,27 @@ impl Dataset {
 
 impl Pin {
     fn validate(&self, channels: usize) -> Result<(), String> {
+        self.validate_dimensions(channels)?;
+        self.validate_provenance()
+    }
+
+    fn validate_dimensions(&self, channels: usize) -> Result<(), String> {
         let dimensions = self
             .shape
             .iter()
             .copied()
             .try_fold(1usize, usize::checked_mul);
-        if self.shape.is_empty()
-            || dimensions != Some(channels)
-            || self.channels != channels
-            || self.channels == 0
-            || self.ticks == 0
-        {
+        if self.shape.is_empty() || dimensions != Some(channels) {
+            return Err("shape does not match trace channels".into());
+        }
+        if self.channels != channels || self.channels == 0 || self.ticks == 0 {
             return Err("invalid trace dimensions".into());
         }
-        if [
+        Ok(())
+    }
+
+    fn validate_provenance(&self) -> Result<(), String> {
+        let missing = [
             &self.model,
             &self.revision,
             &self.license,
@@ -94,9 +101,8 @@ impl Pin {
             &self.preprocessing,
         ]
         .iter()
-        .any(|s| s.trim().is_empty())
-            || !hex_digest(&self.artifact_sha256, 64)
-            || !hex_digest(&self.nir_revision, 40)
+        .any(|s| s.trim().is_empty());
+        if missing || !hex_digest(&self.artifact_sha256, 64) || !hex_digest(&self.nir_revision, 40)
         {
             return Err("incomplete model provenance".into());
         }
@@ -111,16 +117,21 @@ fn validate_samples(samples: &[Sample], ticks: usize, channels: usize) -> Result
         if sample.id.trim().is_empty() || !ids.insert(sample.id.as_str()) {
             return Err("blank or repeated sample ID across splits".into());
         }
-        if sample.label > 1 || sample.spikes.len() != ticks {
-            return Err(format!("invalid label or tick count for {}", sample.id));
-        }
+        validate_sample(sample, ticks, channels)?;
         counts[sample.split as usize][sample.label as usize] += 1;
-        if !sample.spikes.iter().all(|row| valid_spikes(row, channels)) {
-            return Err(format!("invalid spike channels for {}", sample.id));
-        }
     }
     if counts.iter().flatten().any(|&n| n == 0) || counts[0][0] != counts[0][1] {
         return Err("need both labels in every split and balanced training".into());
+    }
+    Ok(())
+}
+
+fn validate_sample(sample: &Sample, ticks: usize, channels: usize) -> Result<(), String> {
+    if sample.label > 1 || sample.spikes.len() != ticks {
+        return Err(format!("invalid label or tick count for {}", sample.id));
+    }
+    if !sample.spikes.iter().all(|row| valid_spikes(row, channels)) {
+        return Err(format!("invalid spike channels for {}", sample.id));
     }
     Ok(())
 }
@@ -155,13 +166,20 @@ impl Plan {
         if plan.shift_ticks == 0 || plan.shift_ticks > plan.delay_ticks {
             return Err("shift must fit inside reward delay".into());
         }
-        if ![plan.threshold, plan.input_probability, plan.reward_lr]
+        plan.validate_readout()?;
+        Ok(plan)
+    }
+
+    fn validate_readout(&self) -> Result<(), String> {
+        if !(0.05..=0.50).contains(&self.threshold) {
+            return Err("unpinned LIF threshold must be in [0.05, 0.50]".into());
+        }
+        let positive = [self.input_probability, self.reward_lr]
             .iter()
-            .all(|x| x.is_finite() && *x > 0.0)
-            || plan.input_probability > 1.0
-        {
+            .all(|x| x.is_finite() && *x > 0.0);
+        if !positive || self.input_probability <= 0.01 || self.input_probability > 1.0 {
             return Err("invalid readout configuration".into());
         }
-        Ok(plan)
+        Ok(())
     }
 }

@@ -70,7 +70,9 @@ fn rejects_invalid_provenance_or_plan() {
     for (key, value) in [
         ("seeds", json!([1, 1])),
         ("shift_ticks", json!(3)),
-        ("threshold", json!(0)),
+        ("threshold", json!(0.049)),
+        ("threshold", json!(0.51)),
+        ("input_probability", json!(0.01)),
         ("input_probability", json!(1.1)),
     ] {
         let mut plan: Value = serde_json::from_slice(PLAN).unwrap();
@@ -115,7 +117,11 @@ fn check_controls(rows: &[Value]) {
         ] {
             assert_eq!(row[field], aligned[field], "{field}");
         }
-        assert_eq!(row["frozen_state_preserved"], true);
+        assert!(row["frozen_state_preserved"].as_bool().unwrap());
+        assert_eq!(
+            row["frozen_ticks_checked"],
+            4 * row["pin"]["ticks"].as_u64().unwrap()
+        );
     }
     for row in &rows[1..] {
         assert_eq!(row["training_rng_after"], aligned["training_rng_after"]);
@@ -136,14 +142,19 @@ fn check_controls(rows: &[Value]) {
 }
 
 #[test]
-fn every_probe_replays_identically_with_matched_controls() {
+fn every_probe_replays_identically_with_matched_controls() -> Result<(), Box<dyn std::error::Error>>
+{
     let mut plan = Plan::parse(PLAN).unwrap();
     plan.seeds.truncate(2);
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/external");
     for name in ["synfire", "mlp", "synfire-cnn", "neurocuda-cnn"] {
-        let pin = fs::read(root.join(format!("{name}.pin.json"))).unwrap();
-        let trace = fs::read(root.join(format!("{name}.json"))).unwrap();
-        let dataset = Dataset::load(&pin, &trace).unwrap();
+        let read = |suffix: &str| {
+            let path = root.join(format!("{name}.{suffix}"));
+            fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))
+        };
+        let pin = read("pin.json")?;
+        let trace = read("json")?;
+        let dataset = Dataset::load(&pin, &trace)?;
         let bytes = replay(&dataset, &plan);
         assert_eq!(bytes, replay(&dataset, &plan));
         let rows = records(&bytes);
@@ -156,6 +167,7 @@ fn every_probe_replays_identically_with_matched_controls() {
             check_controls(group);
         }
     }
+    Ok(())
 }
 
 #[test]
@@ -164,16 +176,17 @@ fn preserves_silent_and_saturated_rows() {
     let mut plan = Plan::parse(PLAN).unwrap();
     plan.seeds.truncate(1);
     plan.input_probability = 1.0;
-    plan.threshold = 0.001;
+    plan.threshold = 0.05;
     for row in &mut dataset.samples[7].spikes {
         row.clear();
     }
     let rows = records(&replay(&dataset, &plan));
     let trial = rows[0]["outputs"].as_array().unwrap();
-    assert_eq!(trial.last().unwrap()["silent"], true);
-    assert_eq!(rows[1]["outputs"][0]["saturated"], false);
+    assert!(trial.last().unwrap()["silent"].as_bool().unwrap());
+    assert!(!rows[1]["outputs"][0]["saturated"].as_bool().unwrap());
     // A full-length stimulus in a frozen trial can saturate every tick.
-    dataset.samples[6].spikes = dataset.samples[0].spikes.clone();
+    let (source, target) = dataset.samples.split_at_mut(6);
+    target[0].spikes.clone_from(&source[0].spikes);
     let rows = records(&replay(&dataset, &plan));
-    assert_eq!(rows[0]["outputs"][2]["saturated"], true);
+    assert!(rows[0]["outputs"][2]["saturated"].as_bool().unwrap());
 }

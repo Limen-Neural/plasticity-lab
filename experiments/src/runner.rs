@@ -106,6 +106,7 @@ struct Session<'a> {
     plan: &'a Plan,
     rng: StdRng,
     input: Vec<f32>,
+    frozen_ticks_checked: usize,
 }
 
 impl<'a> Session<'a> {
@@ -120,6 +121,7 @@ impl<'a> Session<'a> {
             plan,
             rng: StdRng::seed_from_u64(seed),
             input: vec![0.0; channels],
+            frozen_ticks_checked: 0,
         }
     }
 
@@ -179,6 +181,7 @@ impl<'a> Session<'a> {
             if plasticity_bits(&self.net) != frozen {
                 return Err(format!("frozen state drift in {} at tick {tick}", sample.id).into());
             }
+            self.frozen_ticks_checked += 1;
         }
         Ok(output(sample, sample.spikes.len(), fired))
     }
@@ -246,7 +249,9 @@ fn record(
         "training_rng_after":training_rng_after, "evaluation_rng_after":session.rng.random::<u64>(),
         "training_ids":data.samples.iter().filter(|s| s.split == Split::Train).map(|s| &s.id).collect::<Vec<_>>(),
         "reward_schedule":schedule, "weight_change_l1":delta,
-        "frozen_state_preserved":true, "outputs":outputs,
+        "frozen_ticks_checked": session.frozen_ticks_checked,
+        "frozen_state_preserved": session.frozen_ticks_checked > 0 && plasticity_bits(&session.net) == frozen,
+        "outputs":outputs,
     }))
 }
 

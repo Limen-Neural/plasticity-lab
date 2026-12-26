@@ -39,7 +39,11 @@ one LIF readout with weights uniform in [0.01, 0.06), per-step renormalization
 disabled and other parameters from neuromod 0.8.0. Use separate seeded StdRng
 streams for initialization, reward shuffling, training and evaluation. The
 seed, plan, input order and initial state are matched across conditions.
-An active channel receives the plan's input probability and others receive zero.
+Active channels receive the plan's stimulus amplitude and inactive channels
+receive zero. Neuromod uses that amplitude for predictive drive and as the
+probability of a sampled input timestamp above its 0.01 cutoff. Use a value
+in (0.01, 1]. The initial LIF threshold must be in [0.05, 0.50]. The engine adapts it during
+training and restores the trained value after each evaluation tick.
 
 Reset runtime, traces and modulators at each training sample boundary while
 retaining learned weights and thresholds. Follow the trace with delay_ticks
@@ -55,7 +59,9 @@ quiet steps and one payout step. Reward pulses last one step. Conditions are
 
 Evaluation visits development and held-out samples in file order with a new
 RNG stream. Each starts with fresh runtime and restored traces/modulators.
-Every tick must preserve the trained plasticity bits, including all weights.
+The record includes the number of ticks checked. Every evaluation tick must
+preserve the trained plasticity bits, including all weights. Drift aborts replay
+and reports the sample and tick.
 
 ## Raw results
 

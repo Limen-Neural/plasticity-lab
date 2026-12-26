@@ -20,6 +20,9 @@ seed/condition record at a time. Discard partial output after a failed run.
 The [Synfire temporal learning report](synfire/README.md) includes the fixed
 plan, all five seeds and raw results for each control.
 
+For the real MNIST digit pairs, see the [NeuroCUDA protocol](mnist/README.md)
+and its per-seed results. The synthetic bar probe is not a classification test.
+
 ## Input contract
 
 Use [the probe pins and traces](../fixtures/external/README.md) as examples.

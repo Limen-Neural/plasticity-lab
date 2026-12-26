@@ -203,24 +203,31 @@ def collect_samples(data, samples, synfire):
 
 
 def checked_sample(nodes, native, sample, synfire):
+    signal = verified_frames(sample)
+    pooled = pooled_prefix(nodes, signal, synfire)
+    check_pool(pooled, reference(native, signal, synfire), sample["id"], synfire)
+    binary = (pooled if synfire else pooled[:, ::16]) > 0
+    spikes = [row.flatten().nonzero().flatten().tolist() for row in binary]
+    return {key: sample[key] for key in ("id", "split", "label")} | {
+        "spikes": spikes
+    }, pooled
+
+
+def verified_frames(sample):
     sample_id = sample["id"]
     raw = (Path("events") / sample_id).read_bytes()
     if sha256(raw) != sample["sha256"]:
         raise ValueError(f"event checksum mismatch for {sample_id}")
-    signal = frames(raw)
-    actual = pooled_prefix(nodes, signal, synfire)
-    expected = reference(native, signal, synfire)
+    return frames(raw)
+
+
+def check_pool(actual, expected, sample_id, synfire):
     shape = (TICKS, 8 if synfire else 128, 4, 4)
     if (actual.shape, expected.shape) != (shape, shape):
         raise ValueError(f"{sample_id}: unexpected native pool shape")
     if not torch.equal(actual > 0, expected > 0):
         raise ValueError(f"{sample_id}: native pool activity mismatch")
     torch.testing.assert_close(actual, expected, rtol=1e-6, atol=1e-7)
-    binary = (actual if synfire else actual[:, ::16]) > 0
-    spikes = [row.flatten().nonzero().flatten().tolist() for row in binary]
-    return {key: sample[key] for key in ("id", "split", "label")} | {
-        "spikes": spikes
-    }, actual
 
 
 @torch.inference_mode()

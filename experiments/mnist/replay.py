@@ -5,6 +5,8 @@ import argparse
 import gzip
 import hashlib
 import json
+from itertools import product
+from operator import itemgetter, neg
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -17,30 +19,35 @@ HEADER = ("pair,order,seed,condition,input_auc,input_neg,input_pos,auc,spikes_ne
 
 
 def auc(negative, positive):
-    wins = sum((p > n) + 0.5 * (p == n) for p in positive for n in negative)
+    wins = sum((p > n) + 0.5 * (p == n) for p, n in product(positive, negative))
     return wins / (len(negative) * len(positive))
 
 
-def counts(record, field):
+def held_out(record):
+    return [trial for trial in record["outputs"] if trial["split"] == "held_out"]
+
+
+def counts(trials, field):
     by_label = ([], [])
-    for trial in record["outputs"]:
-        if trial["split"] == "held_out":
-            by_label[trial["label"]].append(trial[field])
+    for trial in trials:
+        by_label[trial["label"]].append(trial[field])
     return by_label
 
 
 def check_trials(outputs, samples):
+    identity = itemgetter("id", "split", "label")
     for trial, sample in zip(outputs, samples, strict=True):
-        if any(trial[key] != sample[key] for key in ("id", "split", "label")):
+        if identity(trial) != identity(sample):
             raise ValueError("unmatched trial")
         if trial["input_count"] != sum(map(len, sample["spikes"])):
             raise ValueError("unmatched input spikes")
 
 
 def check_shuffle(record, aligned):
-    rewards = [event["reward"] for event in record["reward_schedule"]]
-    labels = [event["reward"] for event in aligned["reward_schedule"]]
-    if sorted(rewards) != sorted(labels) or rewards in (labels, [-x for x in labels]):
+    reward = itemgetter("reward")
+    rewards = list(map(reward, record["reward_schedule"]))
+    labels = list(map(reward, aligned["reward_schedule"]))
+    if sorted(rewards) != sorted(labels) or rewards in (labels, list(map(neg, labels))):
         raise ValueError("invalid reward shuffle")
 
 
@@ -50,9 +57,9 @@ def check_match(record, aligned, samples):
             "evaluation_seed", "evaluation_rng_after")
     if trained:
         keys += ("training_rng_after",)
-    for key in keys:
-        if record[key] != aligned[key]:
-            raise ValueError(f"unmatched {key}")
+    identity = itemgetter(*keys)
+    if identity(record) != identity(aligned):
+        raise ValueError("unmatched plan, inputs, initial state or RNG")
     check_trials(record["outputs"], samples if trained else samples[64:])
     if not record["frozen_state_preserved"] or record["frozen_ticks_checked"] != 160 * 16:
         raise ValueError("incomplete frozen evaluation")
@@ -66,18 +73,31 @@ def index_runs(raw, seeds):
         if key in records:
             raise ValueError(f"duplicate run: {key}")
         records[key] = row
-    if records.keys() != {(seed, c) for seed in seeds for c in CONDITIONS}:
+    if records.keys() != set(product(seeds, CONDITIONS)):
         raise ValueError("incomplete seed/condition matrix")
     return records
 
 
 def metrics(row, reference, aligned_auc):
-    spikes = counts(row, "spike_count")
+    held = held_out(row)
+    spikes = counts(held, "spike_count")
     value = auc(*spikes)
-    held = [s for s in row["outputs"] if s["split"] == "held_out"]
     return (value, *map(sum, spikes), aligned_auc - value, spikes == reference,
-            sum(s["silent"] for s in held), sum(s["saturated"] for s in held),
+            sum(map(itemgetter("silent"), held)), sum(map(itemgetter("saturated"), held)),
             row["weight_change_l1"], row["frozen_ticks_checked"], row["frozen_state_preserved"])
+
+
+def seed_metrics(records, seed, samples, digest):
+    aligned = records[seed, "aligned"]
+    if aligned["pin"]["trace_sha256"] != digest:
+        raise ValueError("unmatched trace")
+    check_shuffle(records[seed, "shuffled"], aligned)
+    reference = counts(held_out(aligned), "spike_count")
+    aligned_auc = auc(*reference)
+    for condition in CONDITIONS:
+        row = records[seed, condition]
+        check_match(row, aligned, samples)
+        yield condition, metrics(row, reference, aligned_auc)
 
 
 def score(raw, trace, pair, order):
@@ -85,20 +105,11 @@ def score(raw, trace, pair, order):
     digest = hashlib.sha256(trace).hexdigest()
     seeds = [str(int(seed)) for seed in json.loads((HERE / "plan.json").read_bytes())["seeds"]]
     records = index_runs(raw, seeds)
-    inputs = counts(records[seeds[0], "untrained"], "input_count")
+    inputs = counts(held_out(records[seeds[0], "untrained"]), "input_count")
     baseline = (auc(*inputs), *map(sum, inputs))
     for seed in seeds:
-        aligned = records[seed, "aligned"]
-        if aligned["pin"]["trace_sha256"] != digest:
-            raise ValueError("unmatched trace")
-        check_shuffle(records[seed, "shuffled"], aligned)
-        reference = counts(aligned, "spike_count")
-        aligned_auc = auc(*reference)
-        for condition in CONDITIONS:
-            row = records[seed, condition]
-            check_match(row, aligned, samples)
-            values = (*baseline, *metrics(row, reference, aligned_auc))
-            yield summary_line((pair, order, seed, condition), values, digest)
+        for condition, values in seed_metrics(records, seed, samples, digest):
+            yield summary_line((pair, order, seed, condition), baseline + values, digest)
 
 
 def summary_line(key, values, digest):
@@ -131,6 +142,17 @@ def results(directory):
     return b"".join(batches), "".join(lines).encode()
 
 
+def publish_results(raw, summary, write):
+    archive = HERE / "replay.jsonl.gz"
+    table = HERE / "scores.csv"
+    if write:
+        archive.write_bytes(gzip.compress(raw, mtime=0))
+        table.write_bytes(summary)
+    elif gzip.decompress(archive.read_bytes()) != raw or table.read_bytes() != summary:
+        raise ValueError("replay or score mismatch")
+    print("uncompressed JSONL SHA-256:", hashlib.sha256(raw).hexdigest())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -142,15 +164,7 @@ def main():
         for pair in PAIRS:
             prepare(args.directory, pair)
         return
-    raw, summary = results(args.directory)
-    archive = HERE / "replay.jsonl.gz"
-    table = HERE / "scores.csv"
-    if args.write:
-        archive.write_bytes(gzip.compress(raw, mtime=0))
-        table.write_bytes(summary)
-    elif gzip.decompress(archive.read_bytes()) != raw or table.read_bytes() != summary:
-        raise ValueError("replay or score mismatch")
-    print("uncompressed JSONL SHA-256:", hashlib.sha256(raw).hexdigest())
+    publish_results(*results(args.directory), args.write)
 
 
 if __name__ == "__main__":

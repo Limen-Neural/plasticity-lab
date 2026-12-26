@@ -49,7 +49,9 @@ training and restores the trained value after each evaluation tick.
 
 Reset runtime, traces and modulators at each training sample boundary while
 retaining learned weights and thresholds. Follow the trace with delay_ticks
-quiet steps and one payout step. Reward pulses last one step. Conditions are
+quiet steps and one payout step. Training trials are limited to 4,096 ticks
+including the trace, delay and payout step. This bounds the dense readout
+work per sample even when the delay is mistyped. Reward pulses last one step. Conditions are
 
 - `untrained` skips training.
 - `aligned` assigns +1 to label 1 and −1 to label 0.

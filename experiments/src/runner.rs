@@ -289,13 +289,15 @@ fn record(
     }))
 }
 
+const MAX_TRIAL_TICKS: usize = 4096;
+
 pub fn run(data: &Dataset, plan: &Plan, writer: &mut impl Write) -> Result<()> {
     data.pin
         .ticks
         .checked_add(plan.delay_ticks)
         .and_then(|n| n.checked_add(1))
-        .filter(|&ticks| i64::try_from(ticks).is_ok())
-        .ok_or("trial duration overflow")?;
+        .filter(|&ticks| ticks <= MAX_TRIAL_TICKS)
+        .ok_or("training trial exceeds 4096 ticks")?;
     let training = trials(data, plan)?;
     for &seed in &plan.seeds {
         for condition in CONDITIONS {

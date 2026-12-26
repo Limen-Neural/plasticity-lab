@@ -343,3 +343,16 @@ fn final_reward_tracks_last_positive_when_training_ends_negative() {
     assert_eq!(assigned(last), [0., 0., 1., 0.]);
     assert!(last["weight_change_l1"].as_f64().unwrap() > 0.0);
 }
+
+#[test]
+fn rejects_excessive_trial_duration_before_writing_results() {
+    let data = Dataset::load(PIN, TRACE).unwrap();
+    let mut plan = Plan::parse(PLAN).unwrap();
+    for delay in [4096 - data.pin.ticks, 1_000_000_000, usize::MAX] {
+        plan.delay_ticks = delay;
+        let mut output = Vec::new();
+        let error = runner::run(&data, &plan, &mut output).unwrap_err();
+        assert_eq!(error.to_string(), "training trial exceeds 4096 ticks");
+        assert!(output.is_empty());
+    }
+}

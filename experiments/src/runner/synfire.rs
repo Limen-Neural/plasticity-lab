@@ -35,8 +35,8 @@ fn reference(sample: &Sample, plan: &Plan, seed: u64, width: usize) -> Vec<usize
 }
 
 #[test]
-fn propagation_and_fixed_readouts() {
-    let (data, plan) = inputs();
+fn propagation_matches_the_five_group_ring() {
+    let (data, _) = inputs();
     assert_eq!(data.samples.len(), 8);
     for (onset, sample) in data.samples.iter().enumerate() {
         assert_eq!(sample.id, format!("probe-{onset}"));
@@ -50,6 +50,11 @@ fn propagation_and_fixed_readouts() {
             }
         }
     }
+}
+
+#[test]
+fn fixed_readouts_repeat_the_reference_ticks() {
+    let (data, plan) = inputs();
     let pulse = &data.samples[0];
     for seed in [7, 19] {
         for _ in 0..2 {
@@ -83,6 +88,8 @@ fn replay_rows(data: &Dataset, plan: &Plan) -> Vec<Value> {
 
 fn check_pairing(rows: &[Value], seed: u64) {
     let aligned = &rows[1];
+    assert_eq!(aligned["condition"], "aligned");
+    assert_eq!(rows[4]["condition"], "shifted");
     for (row, condition) in rows.iter().zip(CONDITIONS) {
         assert_eq!(row["condition"], json!(condition));
         assert_eq!(row["seed"], seed.to_string());
@@ -146,7 +153,11 @@ fn held_out_phase_scores() {
     for (group, seed) in rows.as_chunks::<7>().0.iter().zip(&plan.seeds) {
         check_pairing(group, *seed);
     }
-    let mut table = String::new();
+    let mut table = String::from("| Condition |");
+    for seed in &plan.seeds {
+        write!(table, " {seed} |").unwrap();
+    }
+    table.push_str(" Mean |\n| --- | --- | --- | --- | --- | --- | ---: |\n");
     let mut scores = Vec::new();
     for (index, condition) in CONDITIONS.iter().enumerate() {
         let mut numerators = Vec::new();

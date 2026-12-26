@@ -48,23 +48,27 @@ files from the [CVDF mirror](https://github.com/cvdfoundation/mnist). The
 and the NIR catalog and graph. Omit `--check` to regenerate.
 
 ```sh
-mkdir -p /tmp/mnist
-for file in t10k-images-idx3-ubyte.gz t10k-labels-idx1-ubyte.gz; do
-  curl -fsSL "https://storage.googleapis.com/cvdf-datasets/mnist/$file" -o "/tmp/mnist/$file"
-done
-OPENBLAS_NUM_THREADS=1 python3 -B fixtures/external/mnist.py /path/to/nir-rs /tmp/mnist --check
+(
+  set -eu
+  mnist_dir=$(mktemp -d)
+  trap 'rm -rf "$mnist_dir"' EXIT
+  for file in t10k-images-idx3-ubyte.gz t10k-labels-idx1-ubyte.gz; do
+    curl -fsSL "https://storage.googleapis.com/cvdf-datasets/mnist/$file" -o "$mnist_dir/$file"
+  done
+  OPENBLAS_NUM_THREADS=1 python3 -B fixtures/external/mnist.py /path/to/nir-rs "$mnist_dir" --check
+)
 ```
 
 ## Offline replay and results
 
 The protocol and ID manifests were committed in `b7693e5809` before replay.
 After [caching the locked crates](../README.md), run from the checkout root
-with Python 3.11 (standard library only). No MNIST downloads or sibling
+with a POSIX shell and Python 3.11 (standard library only). No MNIST downloads or sibling
 repositories are needed for replay.
 
 ```sh
 cargo +1.88.0 build --locked --offline --release --manifest-path experiments/Cargo.toml
-python3 experiments/mnist/replay.py experiments/target/release/offline-replay
+sh experiments/mnist/replay.sh
 ```
 
 The command checks the decompressed [raw JSONL](replay.jsonl.gz) and

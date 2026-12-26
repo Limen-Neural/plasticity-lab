@@ -31,7 +31,7 @@ measure a learning effect, or qualify the downstream experiments.
 
 ## Regenerate with the pinned Spikenaut checkout
 
-Run from the root of the pinned Spikenaut-SNN checkout. The reference applies
+Run from the root of the pinned Spikenaut-SNN checkout with Python 3. The reference applies
 frozen min-max preprocessing in file order, with `encode-zero` for missing
 values, `k=4`, and inhibitory drive `0.05`. Each row advances one reference
 tick on the model's nominal 1 ms grid. The synthetic rows have no observed
@@ -42,8 +42,8 @@ Each retained list holds the zero-based indices of the 16 hidden units that
 fired after winner selection.
 
 ```sh
-python tools/verify_model_bank.py dataset/merged_v2_rec_v1/model_bank.json --select merged_v2_rec_v1
-python tools/replay_frozen.py --bank-manifest dataset/merged_v2_rec_v1/model_bank.json --model-id merged_v2_rec_v1 --jsonl tools/fixtures/replay_frozen/telemetry.jsonl --split all --k 4 --i-drive 0.05 --missing-policy encode-zero --out-dir replay_out
+python3 tools/verify_model_bank.py dataset/merged_v2_rec_v1/model_bank.json --select merged_v2_rec_v1
+python3 tools/replay_frozen.py --bank-manifest dataset/merged_v2_rec_v1/model_bank.json --model-id merged_v2_rec_v1 --jsonl tools/fixtures/replay_frozen/telemetry.jsonl --split all --k 4 --i-drive 0.05 --missing-policy encode-zero --out-dir replay_out
 ```
 
 Then run the following Python from the same directory and compare the digest
@@ -74,7 +74,7 @@ the same table entry, then run the smoke test below.
 
 ## Run from Plasticity Lab
 
-With the locked Rust dependencies cached, run:
+With Rust 1.88.0 installed and the locked dependencies cached, run:
 
 ```sh
 cargo +1.88.0 test --locked --offline --test spikenaut_frozen_replay

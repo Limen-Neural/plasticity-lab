@@ -5,7 +5,6 @@ import argparse
 import hashlib
 import io
 import json
-import subprocess
 import tomllib
 from pathlib import Path
 
@@ -16,10 +15,10 @@ REVISION = "f4a15858a152a1ade16ba3097208a462d8074dfb"
 SPLITS = ["train"] * 4 + ["development"] * 2 + ["held_out"] * 2
 
 
-def blob(repo, path):
-    return subprocess.check_output(
-        ["git", "-C", str(repo), "show", f"{REVISION}:tests/fixtures/{path}"]
-    )
+CATALOGS = {
+    "synfire": "3a6a3b3a32615f682b8805c7fd44d904348f345987818ce2c6c44d860944f78a",
+    "huggingface": "93a4d2f7674408da02d2332c0f055119963358be5cfd521f7a25b8421ef302f2",
+}
 
 
 def sha256(data):
@@ -88,10 +87,14 @@ def encode(value):
     return (json.dumps(value, separators=(",", ":")) + "\n").encode("ascii")
 
 
-def generate(repo, directory, filename, layer, reference):
-    catalog = tomllib.loads(blob(repo, f"{directory}/MANIFEST.toml").decode())
+def generate(folder, filename, layer, reference):
+    directory = folder.name
+    source = (folder / "MANIFEST.toml").read_bytes().replace(b"\r\n", b"\n")
+    if sha256(source) != CATALOGS[directory]:
+        raise ValueError(f"expected {directory} catalog from {REVISION}")
+    catalog = tomllib.loads(source.decode())
     entry = next(item for item in catalog["fixture"] if item["file"] == filename)
-    data = blob(repo, f"{directory}/{filename}")
+    data = (folder / filename).read_bytes()
     if sha256(data) != entry["sha256"]:
         raise ValueError(f"artifact checksum mismatch for {filename}")
     if directory == "synfire":
@@ -107,13 +110,24 @@ def generate(repo, directory, filename, layer, reference):
         channels = nodes[f"{layer}/r"].size
         for index, split in enumerate(SPLITS):
             spikes = [np.flatnonzero(row).tolist() for row in reference(nodes, index)]
-            samples.append(dict(id=f"probe-{index}", split=split, label=index % 2, spikes=spikes))
-    trace = encode(dict(channels=channels, samples=samples))
-    manifest = dict(model=model, revision=revision, license=license_id,
-                    nir_revision=REVISION, artifact=filename, artifact_sha256=entry["sha256"],
-                    layer=layer, shape=shape, channels=channels, ticks=len(samples[0]["spikes"]),
-                    timestep="one discrete update", reset="zero per sample and on spike",
-                    preprocessing="synthetic-v1/" + reference.__name__, trace_sha256=sha256(trace))
+            samples.append({"id": f"probe-{index}", "split": split, "label": index % 2, "spikes": spikes})
+    trace = encode({"channels": channels, "samples": samples})
+    manifest = {
+        "model": model,
+        "revision": revision,
+        "license": license_id,
+        "nir_revision": REVISION,
+        "artifact": filename,
+        "artifact_sha256": entry["sha256"],
+        "layer": layer,
+        "shape": shape,
+        "channels": channels,
+        "ticks": len(samples[0]["spikes"]),
+        "timestep": "one discrete update",
+        "reset": "zero per sample and on spike",
+        "preprocessing": "synthetic-v1/" + reference.__name__,
+        "trace_sha256": sha256(trace),
+    }
     return trace, manifest
 
 
@@ -129,7 +143,9 @@ def main():
         ("synfire-cnn", "synfire", "nmnistcnn-1.0.0.nir", "1", first_conv),
         ("neurocuda-cnn", "huggingface", "neurocuda_cnn_nmnist.nir", "if1", first_conv),
     ]:
-        trace, manifest = generate(args.nir_repo, directory, filename, layer, reference)
+        trace, manifest = generate(
+            args.nir_repo / "tests" / "fixtures" / directory, filename, layer, reference
+        )
         files[f"{name}.json"] = trace
         files[f"{name}.pin.json"] = (json.dumps(manifest, indent=2) + "\n").encode("ascii")
     for filename, data in files.items():

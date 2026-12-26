@@ -1,8 +1,8 @@
 # Offline NIR probes
 
 Each synthetic trace has a pin with model revision, license, artifact SHA-256,
-layer, shape, timestep, reset convention and trace SHA-256. The generator reads
-Git objects at nir-rs commit `f4a15858a152a1ade16ba3097208a462d8074dfb` and
+layer, shape, timestep, reset convention and trace SHA-256. The generator pins
+LF-normalized manifest digests at nir-rs commit `f4a15858a152a1ade16ba3097208a462d8074dfb` and
 checks exported NIR bytes against the corresponding source catalog before use.
 
 - Petrut Bogdan's recurrent IF and the NIR Team's CNN use BSD-3-Clause.
@@ -14,7 +14,7 @@ checks exported NIR bytes against the corresponding source catalog before use.
 ## Reproduce
 
 From Plasticity Lab with Python 3.12, NumPy 2.3.5 and h5py 3.15.1 installed,
-pass a local nir-rs repository containing the pinned commit. Omit `--check`
+pass a local nir-rs checkout with the pinned catalogs and graphs. Omit `--check`
 to regenerate. Only regeneration needs these dependencies.
 
 ```sh

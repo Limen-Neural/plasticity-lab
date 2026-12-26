@@ -42,6 +42,15 @@ distinct Rust types even when Cargo resolves both versions. The same applies
 to critic types from Limbic Critic 0.3 and 0.4. Refresh your lockfile and use
 `cargo tree -d` to find any remaining duplicate versions.
 
+## Update exhaustive Neuromod struct literals
+
+If a struct literal stops compiling, supply the new fields explicitly or
+use struct update syntax to fill them from the type's defaults. For example,
+`..RmStdpConfig::default()` keeps weight renormalization enabled, and
+`..LifNeuron::new()` leaves pinning and absolute refractory behavior disabled.
+Keep your existing explicit field values and consult the upstream list of
+source changes for other affected types. [Neuromod 0.8.0 changelog](https://github.com/Limen-Neural/neuromod/blob/v0.8.0/CHANGELOG.md#080---2026-12-14)
+
 ## Migrate binary checkpoints before upgrading
 
 If your application stores a Neuromod 0.7 `SpikingNetwork` in bincode or

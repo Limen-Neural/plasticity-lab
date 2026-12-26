@@ -31,7 +31,8 @@ measure a learning effect, or qualify the downstream experiments.
 
 ## Regenerate with the pinned Spikenaut checkout
 
-Run from the root of the pinned Spikenaut-SNN checkout with Python 3. The reference applies
+Run from the root of the pinned Spikenaut-SNN checkout with Python 3.12
+(verified with 3.12.3). The reference applies
 frozen min-max preprocessing in file order, with `encode-zero` for missing
 values, `k=4`, and inhibitory drive `0.05`. Each row advances one reference
 tick on the model's nominal 1 ms grid. The synthetic rows have no observed

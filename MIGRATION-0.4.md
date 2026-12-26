@@ -79,6 +79,10 @@ assert_eq!(modulators.acetylcholine, 0.55);
 assert_eq!(modulators.norepinephrine, 0.2);
 ```
 
+Add a trailing `..` to downstream `ModulatorVector` destructuring patterns,
+for example `let ModulatorVector { dopamine, .. } = vector;`. You can also read
+public fields directly, such as `vector.dopamine`.
+
 If your code already receives vectors from a critic, pass them through the
 bridge or use `train_step_from_critic` with the matching critic version.
 For explicit Neuromod values, pass `(&mut network, &stimuli, &modulators)` to

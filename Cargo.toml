@@ -18,6 +18,7 @@ include = [
     "/src/**",
     "/examples/**",
     "/tests/**",
+    "!/tests/spikenaut_frozen_replay.rs", # requires the checkout-only trace
     "/Cargo.toml",
     "/Cargo.lock",
     "/README.md",

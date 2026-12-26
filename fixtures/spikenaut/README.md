@@ -67,6 +67,11 @@ Path("replay_out/hidden-spikes.json").write_bytes(data)
 print(hashlib.sha256(data).hexdigest())
 ```
 
+Once the regenerated digest matches the table, copy
+`replay_out/hidden-spikes.json` to `fixtures/spikenaut/hidden-spikes.json`
+in the Plasticity Lab checkout. Verify the copied file's SHA-256 against
+the same table entry, then run the smoke test below.
+
 ## Run from Plasticity Lab
 
 With the locked Rust dependencies cached, run:

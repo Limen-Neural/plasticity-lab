@@ -21,7 +21,9 @@ cargo package --locked --all-features
 # Only Rust files are expected under these trees; data fixtures need an explicit opt-in.
 targets=(association evaluation feature_matrix)
 {
-    git ls-files -- ':(glob)src/**/*.rs' ':(glob)examples/**/*.rs' ':(glob)tests/**/*.rs'
+    # The Spikenaut replay requires data that is available only in a checkout.
+    git ls-files -- ':(glob)src/**/*.rs' ':(glob)examples/**/*.rs' ':(glob)tests/**/*.rs' \
+        ':(exclude)tests/spikenaut_frozen_replay.rs'
     printf '%s\n' src/lib.rs examples/jsonl_session_observer.rs
     printf 'tests/%s.rs\n' "${targets[@]}"
     printf '%s\n' Cargo.toml Cargo.toml.orig Cargo.lock .cargo_vcs_info.json \

@@ -54,3 +54,48 @@ for file in t10k-images-idx3-ubyte.gz t10k-labels-idx1-ubyte.gz; do
 done
 OPENBLAS_NUM_THREADS=1 python3 -B fixtures/external/mnist.py /path/to/nir-rs /tmp/mnist --check
 ```
+
+## Offline replay and results
+
+The protocol and ID manifests were committed in `b7693e5809` before replay.
+After [caching the locked crates](../README.md), run from the checkout root
+with Python 3.11 (standard library only). No MNIST downloads or sibling
+repositories are needed for replay.
+
+```sh
+cargo +1.88.0 build --locked --offline --release --manifest-path experiments/Cargo.toml
+python3 experiments/mnist/replay.py experiments/target/release/offline-replay
+```
+
+The command checks the decompressed [raw JSONL](replay.jsonl.gz) and
+[per-seed CSV](scores.csv) byte for byte. Use `--write` to regenerate.
+`gzip -dc experiments/mnist/replay.jsonl.gz` emits 140 unchanged
+`plasticity-lab.replay.v1` records for LIM-1425 (SHA-256
+`e8ad58a6c7ece9902f2c0fcb7e81bfcbece5743f9a6645cd44dc2ba831f959a0`).
+Join by `pin.trace_sha256` → `trace_sha256`, seed and condition. The backward
+pin hashes the temporary reordered trace. CSV `input_*` describes the IF2
+baseline, `spikes_*` the readout; `_neg` and `_pos` are held-out totals, not
+means. Weight change is over training. Frozen checks include development.
+
+Mean held-out AUC across the five seeds (rounded to four decimals):
+
+| Pair | Training order | Raw IF2 | Untrained | Disabled | Aligned | Reversed | Shuffled | Shifted | Final only |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0–1 | forward | 0.0116 | 0.0350 | 0.0350 | 0.0347 | 0.0287 | 0.0330 | 0.0349 | 0.0463 |
+| 0–1 | backward | 0.0116 | 0.0350 | 0.0350 | 0.0346 | 0.0289 | 0.0320 | 0.0346 | 0.0463 |
+| 3–8 | forward | 0.3975 | 0.4172 | 0.4172 | 0.4648 | 0.4577 | 0.4614 | 0.4668 | 0.3984 |
+| 3–8 | backward | 0.3975 | 0.4172 | 0.4172 | 0.4656 | 0.4566 | 0.4624 | 0.4659 | 0.3989 |
+
+**No reliable positive ranking from aligned rewards.** Every aligned AUC
+was below 0.5. On 0–1 the input counts already rank strongly in the opposite
+direction (10,787 spikes for zeros vs 6,236 for ones); we did not invert the
+score. Aligned beat shuffled slightly but not the untrained mean in either
+order. On 3–8 the improvement over untrained was largely shared by shuffled
+and reversed rewards. Shuffled matched all 128 aligned counts on seeds 7 and
+42 forward and 7 and 19 backward despite different L1 changes. One shuffle
+per seed is not a permutation test. These results do not establish that
+label-aligned reward caused useful learning.
+
+All 358,400 development and held-out ticks preserved plasticity bits. None
+of 17,920 held-out trials was silent or saturated. Matching initialization,
+input order and RNG markers checks replay, not learning.

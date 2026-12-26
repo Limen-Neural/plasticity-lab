@@ -55,8 +55,11 @@ source changes for other affected types. [Neuromod 0.8.0 changelog](https://gith
 
 If your application stores a Neuromod 0.7 `SpikingNetwork` in bincode or
 postcard, decode the entire checkpoint with the original 0.7 dependency and
-serialization settings. Export it to a self-describing format such as JSON,
-then load and validate that export with Neuromod 0.8 before resuming. Added
+serialization settings. Export the network separately to a self-describing
+format such as JSON. If you migrate application fields at the same time,
+choose a representation that round-trips those fields. Keep the original
+checkpoint until you have loaded and validated the converted state with
+Neuromod 0.8. Added
 serialized fields can cause 0.8 to reject the old bytes or read later fields
 in an enclosing record at the wrong offsets. See the [Neuromod 0.8.0 changelog](https://github.com/Limen-Neural/neuromod/blob/v0.8.0/CHANGELOG.md#080---2026-12-14).
 

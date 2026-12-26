@@ -25,7 +25,7 @@ targets=(association evaluation feature_matrix)
     printf '%s\n' src/lib.rs examples/jsonl_session_observer.rs
     printf 'tests/%s.rs\n' "${targets[@]}"
     printf '%s\n' Cargo.toml Cargo.toml.orig Cargo.lock .cargo_vcs_info.json \
-        README.md CHANGELOG.md REUSE.toml LICENSE-MIT LICENSE-APACHE-2.0 \
+        README.md MIGRATION-0.4.md CHANGELOG.md REUSE.toml LICENSE-MIT LICENSE-APACHE-2.0 \
         LICENSES/MIT.txt LICENSES/Apache-2.0.txt
 } > "$work/expected.unsorted"
 sort -u "$work/expected.unsorted" | sed "s|^|$stem/|" > "$work/expected"

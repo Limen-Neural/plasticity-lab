@@ -35,6 +35,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
+            experiments/target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
 
@@ -121,13 +122,19 @@ jobs:
         env:
           # Optimization can fold small conversions out of Tarpaulin's source map.
           CARGO_PROFILE_DEV_OPT_LEVEL: "0"
-        run: cargo tarpaulin --all-features --all-targets --out xml --output-dir coverage
+        run: |
+          cargo tarpaulin --all-features --all-targets --out xml --output-dir coverage
+          cargo tarpaulin --manifest-path experiments/Cargo.toml --all-targets --out xml --output-dir "$PWD/coverage/runner"
+          # The second workspace reports filenames relative to experiments/.
+          sed -i -e 's|filename="src/|filename="experiments/src/|g' \
+            -e 's|/experiments</source>|</source>|g' coverage/runner/cobertura.xml
+          grep -q 'filename="experiments/src/runner.rs"' coverage/runner/cobertura.xml
 
       - name: Upload coverage to Codecov
         if: runner.os == 'Linux'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
         with:
-          files: ./coverage/cobertura.xml
+          files: ./coverage/cobertura.xml,./coverage/runner/cobertura.xml
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
 
@@ -177,6 +184,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
+            experiments/target
           key: ${{ runner.os }}-cargo-msrv-${{ steps.msrv.outputs.version }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-msrv-${{ steps.msrv.outputs.version }}-
 
@@ -189,6 +197,13 @@ jobs:
           cargo build --locked --all-features
           cargo test --locked
           cargo test --locked --all-features
+
+      - name: Test checkout-only experimental harness at MSRV
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.msrv.outputs.version }}
+        run: |
+          cargo fetch --locked --manifest-path experiments/Cargo.toml
+          cargo test --offline --locked --manifest-path experiments/Cargo.toml
 
       - name: Verify publishable package at MSRV
         env:

@@ -1,0 +1,14 @@
+{
+  "seeds": [7],
+  "delay_ticks": 2,
+  "shift_ticks": 1,
+  "input_probability": 0.8,
+  "threshold": 0.3,
+  "reward_lr": 0.05,
+  "reward_events": [
+    {"id": "probe-0", "tick": 7},
+    {"id": "probe-1", "tick": 6},
+    {"id": "probe-2", "tick": 9},
+    {"id": "probe-3", "tick": 8}
+  ]
+}

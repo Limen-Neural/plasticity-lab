@@ -54,11 +54,9 @@ def evaluation_keys(rows):
     return [sample_key(row) for row in rows if row["split"] != "train"]
 
 
-def validate_records(records, manifest, plan, path):
+def validate_records(records, manifest, plan, pin, path):
     training = [row["id"] for row in manifest if row["split"] == "train"]
     evaluation = evaluation_keys(manifest)
-    pin = records[0]["pin"]
-    require_fields(pin, {"channels": 128, "ticks": 16}, path)
     expected = {
         "schema": "plasticity-lab.replay.v1",
         "training_ids": training,
@@ -73,14 +71,15 @@ def validate_records(records, manifest, plan, path):
             raise ValueError(f"{path}: mismatched evaluation samples")
 
 
-def load(path, manifest, plan):
+def load(path, manifest, plan, model):
     records = [json.loads(line) for line in path.read_text().splitlines()]
     keys = [
         (str(seed), condition) for seed in plan["seeds"] for condition in CONDITIONS
     ]
     if list(map(key, records)) != keys:
         raise ValueError(f"{path}: incorrect seed/condition grid")
-    validate_records(records, manifest, plan, path)
+    pin = json.loads((HERE / f"{model}.pin.json").read_bytes())
+    validate_records(records, manifest, plan, pin, path)
     return dict(zip(keys, records))
 
 
@@ -148,7 +147,8 @@ def report_model(records, seeds):
 def summarize(paths):
     manifest = json.loads((HERE / "samples.json").read_bytes())
     plan = json.loads((HERE / "plan.json").read_bytes())
-    left, right = (load(path, manifest, plan) for path in paths)
+    left = load(paths[0], manifest, plan, "synfire")
+    right = load(paths[1], manifest, plan, "neurocuda")
     for run, row in left.items():
         fields = ("initial_state_sha256", "evaluation_seed", "reward_schedule")
         matching_fields(row, right[run], fields, run)

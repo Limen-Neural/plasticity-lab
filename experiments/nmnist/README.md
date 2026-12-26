@@ -126,6 +126,9 @@ the active features and can differ across models even with identical seeds.
 | NeuroCUDA replay JSONL | `b7c9b4e748c8bd224789332ab42e32490ed0e3c595e3f186c14fa291145b4f05` |
 
 ## Reproduce
+Run the focused decoder checks with the Python environment below using
+`python -B -m unittest discover -s experiments/nmnist`. The summarizer
+validates each replay against its model-specific committed pin.
 
 From the repository root on Linux with Python 3.12 and `uv`, use a fresh
 scratch directory. The script checks the source catalogs and model artifacts

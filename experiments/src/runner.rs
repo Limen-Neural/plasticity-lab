@@ -50,7 +50,15 @@ fn rewards(training: &[Trial<'_>], condition: Condition, seed: u64) -> Vec<f32> 
                 values.shuffle(&mut rng);
             }
         }
-        Condition::FinalRewardOnly => values[..training.len() - 1].fill(0.0),
+        Condition::FinalRewardOnly => {
+            // Balanced training guarantees a last positive assignment.
+            let last = values
+                .iter()
+                .rposition(|&v| v > 0.0)
+                .expect("validated labels");
+            values.fill(0.0);
+            values[last] = 1.0;
+        }
         _ => {}
     }
     values

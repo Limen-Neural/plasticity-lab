@@ -57,7 +57,10 @@ quiet steps and one payout step. Reward pulses last one step. Conditions are
 - `shuffled` permutes assignments while preserving balance and excluding both aligned and reversed assignments.
 - `shifted` advances payout by shift_ticks on the same input.
 - `modulation_disabled` offers aligned rewards with reward modulation off.
-- `final_reward_only` pays only the last training sample.
+- `final_reward_only` pays +1 only on the last label-1 training sample.
+  Subsequent label-0 samples still run with zero reward. After a reset,
+  a negative pulse leaves dopamine at zero, so paying only a trailing
+  negative label would remove the single positive learning opportunity.
 
 Evaluation visits development and held-out samples in file order with a new
 RNG stream. Each starts with fresh runtime and restored traces/modulators.

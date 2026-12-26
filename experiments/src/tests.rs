@@ -325,3 +325,21 @@ fn full_width_seeds_and_rng_markers_round_trip() {
         assert_eq!(decoded.seeds, plan.seeds);
     }
 }
+
+#[test]
+fn final_reward_tracks_last_positive_when_training_ends_negative() {
+    let mut trace: Value = serde_json::from_slice(TRACE).unwrap();
+    trace["samples"].as_array_mut().unwrap().swap(2, 3);
+    let bytes = serde_json::to_vec(&trace).unwrap();
+    let data = Dataset::load(&repin(&bytes), &bytes).unwrap();
+    let mut plan = Plan::parse(PLAN).unwrap();
+    plan.seeds.truncate(1);
+    let rows = records(&replay(&data, &plan));
+    let last = &rows[6];
+    assert_eq!(last["condition"], "final_reward_only");
+    assert_eq!(last["training_ids"], rows[1]["training_ids"]);
+    assert_eq!(last["training_rng_after"], rows[1]["training_rng_after"]);
+    assert_eq!(last["reward_schedule"][2]["id"], "probe-3");
+    assert_eq!(assigned(last), [0., 0., 1., 0.]);
+    assert!(last["weight_change_l1"].as_f64().unwrap() > 0.0);
+}

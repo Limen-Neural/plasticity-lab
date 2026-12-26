@@ -16,6 +16,9 @@ with `fixtures/external/mlp.json`, `fixtures/external/synfire-cnn.json` or
 Check the exit status before consuming output. The writer streams one complete
 seed/condition record at a time. Discard partial output after a failed run.
 
+The [Synfire temporal learning report](synfire/README.md) includes the fixed
+plan, all five seeds and raw results for each control.
+
 ## Input contract
 
 Use [the probe pins and traces](../fixtures/external/README.md) as examples.

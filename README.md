@@ -93,6 +93,8 @@ rand = "0.10"
 For the published `plasticity-lab = "0.3.0"` release, use `neuromod = "0.7"`
 and, if needed, `limbic-critic = "0.3"`.
 
+See the [0.3 to 0.4 migration guide](MIGRATION-0.4.md) for the dependency and API changes. After publication, see the [guide in the 0.4.0 crate source on docs.rs](https://docs.rs/crate/plasticity-lab/0.4.0/source/MIGRATION-0.4.md).
+
 For a consumer using a local checkout of the development branch, use the
 checkout and its matching Neuromod version.
 

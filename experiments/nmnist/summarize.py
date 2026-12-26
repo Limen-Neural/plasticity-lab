@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Verify the paired replay design and summarize held-out spike-count AUROC."""
 
-import argparse
 import json
 import struct
 from pathlib import Path
@@ -126,8 +125,4 @@ def summarize(paths):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("synfire", type=Path)
-    parser.add_argument("neurocuda", type=Path)
-    args = parser.parse_args()
-    summarize((args.synfire, args.neurocuda))
+    summarize((Path("synfire.jsonl"), Path("neurocuda.jsonl")))

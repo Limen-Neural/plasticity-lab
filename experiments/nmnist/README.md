@@ -135,6 +135,7 @@ The downloaded inputs and generated outputs stay outside the crate.
 
 ```bash
 set -euo pipefail
+repo=$PWD
 scratch=$(mktemp -d)
 git clone https://github.com/Limen-Neural/nir-rs "$scratch/nir-rs"
 git -C "$scratch/nir-rs" checkout --detach f4a15858a152a1ade16ba3097208a462d8074dfb
@@ -157,8 +158,8 @@ uv pip install --python "$python" numpy==2.3.5 h5py==3.15.1 sinabs==3.1.2 \
 
 cargo build --release --locked --manifest-path experiments/Cargo.toml
 for run in first second; do
-  "$python" -B experiments/nmnist/generate_traces.py "$scratch/nir-rs" \
-    "$scratch/neurocuda" "$scratch/pytorch_model.bin" "$scratch/events" "$scratch/$run"
+  (cd "$scratch" && "$python" -B "$repo/experiments/nmnist/generate_traces.py")
+  mv "$scratch/traces" "$scratch/$run"
   for model in synfire neurocuda; do
     experiments/target/release/offline-replay experiments/nmnist/plan.json \
       "$scratch/$run/$model.json" > "$scratch/$run/$model.jsonl"
@@ -166,5 +167,5 @@ for run in first second; do
 done
 diff -r "$scratch/first" "$scratch/second"
 sha256sum "$scratch/first/"*.jsonl
-python3 experiments/nmnist/summarize.py "$scratch/first/"{synfire,neurocuda}.jsonl
+(cd "$scratch/first" && python3 "$repo/experiments/nmnist/summarize.py")
 ```

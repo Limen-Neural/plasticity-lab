@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Generate paired real-event traces after checking the two native CPU references."""
 
-import argparse
 import io
 import json
 import math
@@ -123,34 +122,35 @@ def reference(model, signal, synfire):
     return torch.cat(outputs)
 
 
-def build_neurocuda(source, checkpoint):
+def build_neurocuda():
     revision = subprocess.check_output(
-        ["git", "-C", source, "rev-parse", "HEAD"], text=True
+        ["git", "-C", "neurocuda", "rev-parse", "HEAD"], text=True
     )
     if revision.strip() != NEUROCUDA_SOURCE:
         raise ValueError("unexpected NeuroCUDA source revision")
-    if sha256(checkpoint.read_bytes()) != CHECKPOINT_SHA:
+    checkpoint = Path("pytorch_model.bin").read_bytes()
+    if sha256(checkpoint) != CHECKPOINT_SHA:
         raise ValueError("unexpected NeuroCUDA checkpoint")
-    sys.path.insert(0, str(source.resolve()))
+    sys.path.insert(0, str(Path("neurocuda").resolve()))
     from neurocuda.hub import _build_model
 
     model = _build_model("neurocuda/cnn-nmnist-snn", "cpu").eval()
-    model.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True))
+    model.load_state_dict(
+        torch.load(io.BytesIO(checkpoint), map_location="cpu", weights_only=True)
+    )
     return model
 
 
-def generate(args, samples, synfire):
+def generate(samples, synfire):
     name, catalog, artifact, layer = (
         ("synfire", "synfire", "nmnistcnn-1.0.0.nir", "7")
         if synfire
         else ("neurocuda", "huggingface", "neurocuda_cnn_nmnist.nir", "pool3")
     )
     data, entry, model, revision, license_id = verified_artifact(
-        args.nir_repo / "tests" / "fixtures" / catalog, artifact
+        Path("nir-rs") / "tests" / "fixtures" / catalog, artifact
     )
-    native = (
-        build_neurocuda(args.neurocuda_repo, args.checkpoint) if not synfire else None
-    )
+    native = build_neurocuda() if not synfire else None
     rows = []
     native_active = 0
     native_size = 0
@@ -162,7 +162,7 @@ def generate(args, samples, synfire):
                     nir.read(io.BytesIO(data)), batch_size=1
                 ).eval()
             sample_id = sample["id"]
-            raw = (args.events / sample_id).read_bytes()
+            raw = (Path("events") / sample_id).read_bytes()
             if sha256(raw) != sample["sha256"]:
                 raise ValueError(f"event checksum mismatch for {sample_id}")
             signal = frames(raw)
@@ -199,9 +199,10 @@ def generate(args, samples, synfire):
         "preprocessing": f"lim-1193-v1/{name}; see experiments/nmnist/README.md",
         "trace_sha256": sha256(trace),
     }
-    args.output.mkdir(parents=True, exist_ok=True)
-    (args.output / f"{name}.json").write_bytes(trace)
-    (args.output / f"{name}.pin.json").write_bytes(encode(pin))
+    output = Path("traces")
+    output.mkdir(parents=True, exist_ok=True)
+    (output / f"{name}.json").write_bytes(trace)
+    (output / f"{name}.pin.json").write_bytes(encode(pin))
     print(
         f"{name} matched {native_size} pooled values, {native_active} active; {sha256(trace)}"
     )
@@ -209,15 +210,11 @@ def generate(args, samples, synfire):
 
 @torch.inference_mode()
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("nir_repo", "neurocuda_repo", "checkpoint", "events", "output"):
-        parser.add_argument(name, type=Path)
-    args = parser.parse_args()
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     samples = json.loads((HERE / "samples.json").read_text())
     for synfire in (True, False):
-        generate(args, samples, synfire)
+        generate(samples, synfire)
 
 
 if __name__ == "__main__":

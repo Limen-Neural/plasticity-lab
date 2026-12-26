@@ -10,6 +10,8 @@ of the candidate and keep the sibling dependencies on crates.io.
 | 0.3.0 | 0.7 | 0.3 | 1.99.0 |
 | 0.4.0 candidate | 0.8 | 0.4 | 1.88.0 |
 
+[The v0.3.0 release manifest](https://github.com/Limen-Neural/plasticity-lab/blob/v0.3.0/Cargo.toml) declares Rust 1.99.0. The 0.4.0 candidate lowers the minimum to 1.88.0.
+
 Registry Neuromod 0.8.0 requires Rust 1.88.0. Limbic Critic 0.4.0 declares
 Rust 1.85. The combined candidate still requires Rust 1.88.0 with `critic`
 enabled. The repository pins Rust 1.100.1 for development.

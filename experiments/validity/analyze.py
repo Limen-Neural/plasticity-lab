@@ -7,15 +7,15 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-from statistics import mean, stdev
+from itertools import product
 from tempfile import TemporaryDirectory
 
 EXPERIMENTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(EXPERIMENTS))
 from mnist import replay as mnist
 from nmnist import summarize as nmnist
+from reporting import SEEDS, report, report_order, score_auc
 
-SEEDS = ("7", "19", "42", "73", "101")
 DIGESTS = {
     "synfire": "e8675db15acd72500b2b142ef4052a047ad9920d695d75cc15d6a7a4e1b480d6",
     "mnist": "e8ad58a6c7ece9902f2c0fcb7e81bfcbece5743f9a6645cd44dc2ba831f959a0",
@@ -58,7 +58,8 @@ def synfire_records():
         raise ValueError("Synfire trace digest mismatch")
     plan = read_json(EXPERIMENTS / "synfire/plan.json")
     records = mnist.index_runs(raw, SEEDS)
-    nmnist.validate_records(records.values(), samples, plan, pin, ticks=20)
+    expected = nmnist.expected_fields(samples, plan, pin, ticks=20)
+    nmnist.validate_records(records.values(), samples, expected)
     nmnist.validate_controls(records)
     phases = {
         sample["id"]: {
@@ -79,32 +80,37 @@ def synfire_records():
     return records, score
 
 
+def validate_mnist_order(pair, forward, backward):
+    fields = ("initial_state_sha256", "evaluation_seed", "evaluation_rng_after")
+    for key, row in forward.items():
+        reversed_row = backward[key]
+        nmnist.matching_fields(row, reversed_row, fields, key)
+        if row["training_ids"] != reversed_row["training_ids"][::-1]:
+            raise ValueError(f"{pair} {key}: expected reversed training order")
+
+
+def validate_mnist_results(directory, raw):
+    regenerated, summary = mnist.results(directory)
+    if regenerated != raw or summary != (mnist.HERE / "scores.csv").read_bytes():
+        raise ValueError("MNIST replay or score mismatch")
+
+
 def mnist_records(directory):
     raw = checked("mnist", gzip.decompress((mnist.HERE / "replay.jsonl.gz").read_bytes()), 140)
     lines = raw.splitlines(keepends=True)
     batches = {}
-    for index, (pair, order) in enumerate(
-        (pair, order) for pair in mnist.PAIRS for order in ("forward", "backward")
-    ):
+    for index, (pair, order) in enumerate(product(mnist.PAIRS, ("forward", "backward"))):
         batch = b"".join(lines[index * 35:(index + 1) * 35])
         (directory / f"{pair}-{order}.jsonl").write_bytes(batch)
         batches[pair, order] = mnist.index_runs(batch, SEEDS)
-        if order == "forward":
-            mnist.prepare(directory, pair)
-    regenerated, summary = mnist.results(directory)
-    if regenerated != raw or summary != (mnist.HERE / "scores.csv").read_bytes():
-        raise ValueError("MNIST replay or score mismatch")
+
+    for pair in mnist.PAIRS:
+        mnist.prepare(directory, pair)
+    validate_mnist_results(directory, raw)
     for pair in mnist.PAIRS:
         samples = read_json(mnist.HERE / f"{pair}.json")["samples"]
         check_split_overlap(samples, lambda row: json.dumps(row["spikes"]), pair)
-        forward, backward = (batches[pair, order] for order in ("forward", "backward"))
-        for key, row in forward.items():
-            nmnist.matching_fields(
-                row, backward[key], ("initial_state_sha256", "evaluation_seed",
-                                     "evaluation_rng_after"), key
-            )
-            if row["training_ids"] != backward[key]["training_ids"][::-1]:
-                raise ValueError(f"{pair} {key}: expected reversed training order")
+        validate_mnist_order(pair, batches[pair, "forward"], batches[pair, "backward"])
     return batches
 
 
@@ -128,60 +134,6 @@ def nmnist_records(path, directory):
                                ("initial_state_sha256", "evaluation_seed", "reward_schedule"),
                                key)
     return batches
-
-
-def score_auc(rows, field="spike_count"):
-    return mnist.auc(*mnist.counts(rows, field))
-
-
-def report(title, records, score, input_baseline):
-    print(f"\n### {title}\n")
-    print("| Condition | 7 | 19 | 42 | 73 | 101 | Mean | Aligned − condition (mean ± SD) | W/T/L | Exact vectors | Silent / saturated |")
-    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-    aligned = [nmnist.held_out(records[seed, "aligned"]) for seed in SEEDS]
-    field = "spike_count" if input_baseline else "spike_ticks"
-    vectors = [[row[field] for row in examples] for examples in aligned]
-    ref = list(map(score, aligned))
-    summaries = {}
-    conditions = nmnist.CONDITIONS + (("input only",) if input_baseline else ())
-    for condition in conditions:
-        if condition == "input only":
-            values = [score_auc(rows, "input_count") for rows in aligned]
-            diagnostics = "— | —"
-        else:
-            trials = [nmnist.held_out(records[seed, condition]) for seed in SEEDS]
-            values = list(map(score, trials))
-            exact = sum([row[field] for row in rows] == vector
-                        for rows, vector in zip(trials, vectors, strict=True))
-            silent = sum(row["silent"] for rows in trials for row in rows)
-            saturated = sum(row["saturated"] for rows in trials for row in rows)
-            diagnostics = f"{exact}/5 | {silent} / {saturated}"
-        delta = [a - b for a, b in zip(ref, values, strict=True)]
-        summaries[condition] = delta
-        wtl = "/".join(str(sum((d > 0) - (d < 0) == sign for d in delta))
-                       for sign in (1, 0, -1))
-        cells = " | ".join(f"{value:.5f}" for value in values)
-        print(f"| {condition} | {cells} | {mean(values):.5f} | "
-              f"{mean(delta):+.5f} ± {stdev(delta):.5f} | {wtl} | {diagnostics} |")
-    ticks = sum(row["frozen_ticks_checked"] for row in records.values())
-    print(f"\nFrozen-state checks passed on {ticks:,} evaluation ticks.")
-    return ref, summaries["final_reward_only"]
-
-
-def report_order(pair, batches, summaries):
-    forward, backward = (summaries[pair, order] for order in ("forward", "backward"))
-    print(f"\n**{pair} order sensitivity.**")
-    for order in ("forward", "backward"):
-        row = batches[pair, order][SEEDS[0], "final_reward_only"]
-        payout, = (event for event in row["reward_schedule"] if event["reward"] > 0)
-        print(f"Last positive in {order} order: `{payout['id']}`.")
-    for label, original, reversed_order in zip(
-        ("Aligned AUROC", "Aligned minus final-only gap"), forward, backward, strict=True
-    ):
-        delta = [b - a for a, b in zip(original, reversed_order, strict=True)]
-        values = ", ".join(f"{value:+.5f}" for value in delta)
-        print(f"{label}, backward minus forward: {values} "
-              f"(mean {mean(delta):+.5f} ± {stdev(delta):.5f} SD).")
 
 
 def main():

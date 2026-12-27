@@ -54,18 +54,21 @@ def evaluation_keys(rows):
     return [sample_key(row) for row in rows if row["split"] != "train"]
 
 
-def validate_records(records, manifest, plan, pin, *, ticks=16):
-    model = pin["model"]
+def expected_fields(manifest, plan, pin, ticks):
     training = [row["id"] for row in manifest if row["split"] == "train"]
-    evaluation = evaluation_keys(manifest)
-    expected = {
+    return {
         "schema": "plasticity-lab.replay.v1",
         "training_ids": training,
         "pin": pin,
         "frozen_state_preserved": True,
-        "frozen_ticks_checked": ticks * len(evaluation),
+        "frozen_ticks_checked": ticks * len(evaluation_keys(manifest)),
         "plan": serialized_plan(plan),
     }
+
+
+def validate_records(records, manifest, expected):
+    model = expected["pin"]["model"]
+    evaluation = evaluation_keys(manifest)
     for row in records:
         require_fields(row, expected, model)
         if evaluation_keys(row["outputs"]) != evaluation:
@@ -80,7 +83,7 @@ def load(path, manifest, plan, model):
     if list(map(key, records)) != keys:
         raise ValueError(f"{path}: incorrect seed/condition grid")
     pin = json.loads((HERE / f"{model}.pin.json").read_bytes())
-    validate_records(records, manifest, plan, pin)
+    validate_records(records, manifest, expected_fields(manifest, plan, pin, ticks=16))
     return dict(zip(keys, records))
 
 

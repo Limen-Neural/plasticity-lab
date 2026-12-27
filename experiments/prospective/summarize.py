@@ -145,18 +145,29 @@ def main():
           "to the synthetic ring and counts outputs firing on every post-onset tick. "
           "Permutation tests compare integer score numerators. Backward p-values are descriptive.")
     for name in BENCHMARKS:
-        forward, backward = [report_order(f"{name}-{order}", name == "ring")
-                             for order in ("forward", "backward")]
-        for label, a, b in zip(("Aligned", "Aligned minus final-only"), forward[2:],
-                               backward[2:], strict=True):
-            delta = [y - x for x, y in zip(a, b, strict=True)]
-            print(f"\n{label}, backward minus forward: "
-                  + ", ".join(f"{value:+.5f}" for value in delta) + f" ({paired(delta)} SD).")
-        passes = forward[0] <= 0.01 and forward[1] and backward[1]
-        effect = f"forward {'pass' if forward[1] else 'fail'}, backward {'pass' if backward[1] else 'fail'}"
-        print(f"\nAttribution gate: **{'passed' if passes else 'did not pass'}** "
-              f"(effect criteria: {effect}).")
+        report_benchmark(name)
 
+
+def report_benchmark(name):
+    forward, backward = [report_order(f"{name}-{order}", name == "ring")
+                         for order in ("forward", "backward")]
+    report_order_delta(forward, backward)
+    report_gate(forward, backward)
+
+
+def report_order_delta(forward, backward):
+    for label, a, b in zip(("Aligned", "Aligned minus final-only"), forward[2:],
+                           backward[2:], strict=True):
+        delta = [y - x for x, y in zip(a, b, strict=True)]
+        print(f"\n{label}, backward minus forward: "
+              + ", ".join(f"{value:+.5f}" for value in delta) + f" ({paired(delta)} SD).")
+
+
+def report_gate(forward, backward):
+    passes = forward[0] <= 0.01 and forward[1] and backward[1]
+    effect = f"forward {'pass' if forward[1] else 'fail'}, backward {'pass' if backward[1] else 'fail'}"
+    print(f"\nAttribution gate: **{'passed' if passes else 'did not pass'}** "
+          f"(effect criteria: {effect}).")
 
 if __name__ == "__main__":
     main()

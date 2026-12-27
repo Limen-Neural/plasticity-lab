@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Resolve and verify the frozen split, then generate traces and assignments in scratch."""
 
+from importlib import import_module
 import io
 import itertools
 import json
 import random
-import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.error import URLError
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "fixtures" / "external"))
-import generate as fixture
-import mnist
-import numpy as np
+fixture = import_module("generate")
+mnist = import_module("mnist")
+np = import_module("numpy")
 
 EXPERIMENTS = ROOT / "experiments"
 HUB = "https://huggingface.co"
@@ -32,7 +34,14 @@ def require(condition, message):
 
 
 def download(url):
-    return subprocess.check_output(["curl", "-fsSL", "--retry", "4", url])
+    require(url.startswith(f"{HUB}/"), "unexpected download origin")
+    for attempt in range(5):
+        try:
+            with urlopen(url, timeout=60) as response:  # nosec B310 - pinned HTTPS origin
+                return response.read()
+        except (URLError, TimeoutError):
+            if attempt == 4:
+                raise
 
 
 def check_split(samples, old, hashes):
@@ -70,19 +79,27 @@ def mnist_digits():
     images, labels = mnist.load_mnist(Path("."))
     pin, params = mnist.load_model(Path("nir-rs"))
     for pair in ((0, 1), (3, 8)):
-        name = f"{pair[0]}-{pair[1]}"
-        old = load(EXPERIMENTS / "mnist" / f"{name}.json")["samples"]
-        samples = [row for row in old if row["split"] != "held_out"]
-        indices = [np.flatnonzero(labels[5000:] == digit)[112:176] + 5000 for digit in pair]
-        for rows in zip(*indices, strict=True):
-            for label, index in enumerate(rows):
-                spikes = fixture.mlp_spikes(params, images[index] / 255.0)
-                samples.append({"id": f"t10k-{index}", "split": "held_out", "label": label,
-                                "spikes": [np.flatnonzero(row).tolist() for row in spikes]})
-        hashes = {row["id"]: fixture.sha256(images[int(row["id"][5:])].tobytes())
-                  for row in samples}
-        check_split(samples, old, hashes)
-        save_trace(name, pin | {"preprocessing": f"lim-1425/{name}; pinned IF2"}, samples)
+        prepare_mnist_pair(pair, images, labels, pin, params)
+
+
+def prepare_mnist_pair(pair, images, labels, pin, params):
+    name = f"{pair[0]}-{pair[1]}"
+    old = load(EXPERIMENTS / "mnist" / f"{name}.json")["samples"]
+    samples = [row for row in old if row["split"] != "held_out"]
+    samples.extend(mnist_holdout(pair, images, labels, params))
+    hashes = {row["id"]: fixture.sha256(images[int(row["id"][5:])].tobytes())
+              for row in samples}
+    check_split(samples, old, hashes)
+    save_trace(name, pin | {"preprocessing": f"lim-1425/{name}; pinned IF2"}, samples)
+
+
+def mnist_holdout(pair, images, labels, params):
+    indices = [np.flatnonzero(labels[5000:] == digit)[112:176] + 5000 for digit in pair]
+    for rows in zip(*indices, strict=True):
+        for label, index in enumerate(rows):
+            spikes = fixture.mlp_spikes(params, images[index] / 255.0)
+            yield {"id": f"t10k-{index}", "split": "held_out", "label": label,
+                            "spikes": [np.flatnonzero(row).tolist() for row in spikes]}
 
 
 def test_catalog(label):
@@ -124,7 +141,7 @@ def fetch_event(sample):
 
 def nmnist_digits():
     sys.path.insert(0, str(EXPERIMENTS / "nmnist"))
-    import generate_traces as events
+    events = import_module("generate_traces")
 
     samples = event_samples()
     Path("nmnist-samples.json").write_bytes(fixture.encode(samples))
@@ -137,18 +154,23 @@ def nmnist_digits():
             events.generate(samples, model)
 
 
+def reward_assignments(name, n):
+    # Reproduce the protocol's statistical draws.
+    rng = random.Random(14252026)  # nosec B311
+    subsets = (itertools.combinations(range(n), n // 2) if name == "ring" else
+               (rng.sample(range(n), n // 2) for _ in range(999)))
+    return [signed_rewards(n, set(subset)) for subset in subsets]
+
+
+def signed_rewards(n, positive):
+    return [1 if i in positive else -1 for i in range(n)]
+
+
 def prepare_orders(name, source, plan_path):
     samples = load(source)["samples"]
     train = [row for row in samples if row["split"] == "train"]
     evaluation = [row for row in samples if row["split"] != "train"]
-    n = len(train)
-    rng = random.Random(14252026)
-    subsets = (itertools.combinations(range(n), n // 2) if name == "ring" else
-               (rng.sample(range(n), n // 2) for _ in range(999)))
-    assignments = []
-    for subset in subsets:
-        positive = set(subset)
-        assignments.append([1 if i in positive else -1 for i in range(n)])
+    assignments = reward_assignments(name, len(train))
     for order in ("forward", "backward"):
         base = f"{name}-{order}"
         plan = load(plan_path)

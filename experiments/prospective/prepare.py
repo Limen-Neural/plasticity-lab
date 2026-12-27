@@ -91,16 +91,21 @@ def test_catalog(label):
                   key=lambda row: row["path"])
 
 
+def checked_test_slice(label, old):
+    catalog = test_catalog(label)
+    require(len(catalog) >= 48, "incomplete N-MNIST catalog")
+    prior = [row["id"] for row in old
+             if row["split"] == "held_out" and row["label"] == label]
+    require([row["path"] for row in catalog[:24]] == prior,
+            "N-MNIST catalog differs from published prefix")
+    return catalog[24:48]
+
+
 def event_samples():
     old = load(EXPERIMENTS / "nmnist" / "samples.json")
-    catalogs = [test_catalog(label) for label in (0, 1)]
+    catalogs = [checked_test_slice(label, old) for label in (0, 1)]
     samples = [row for row in old if row["split"] != "held_out"]
-    for label, catalog in enumerate(catalogs):
-        require(len(catalog) >= 48, "incomplete N-MNIST catalog")
-        require([row["path"] for row in catalog[:24]] ==
-                [row["id"] for row in old if row["split"] == "held_out" and row["label"] == label],
-                "N-MNIST catalog differs from published prefix")
-    for pair in zip(*(catalog[24:48] for catalog in catalogs), strict=True):
+    for pair in zip(*catalogs, strict=True):
         for label, row in enumerate(pair):
             samples.append({"id": row["path"], "split": "held_out", "label": label,
                             "sha256": row["lfs"]["oid"]})

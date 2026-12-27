@@ -323,35 +323,49 @@ pub fn run_assignments(
         .filter(|&ticks| ticks <= MAX_TRIAL_TICKS)
         .ok_or("training trial exceeds 4096 ticks")?;
     let training = trials(data, plan)?;
+    validate_assignments(assignments, training.len())?;
+    for &seed in &plan.seeds {
+        write_seed(data, plan, &training, seed, assignments, writer)?;
+    }
+    Ok(())
+}
+
+fn validate_assignments(assignments: &[Vec<f32>], count: usize) -> Result<()> {
     for assignment in assignments {
         let positive = assignment.iter().filter(|&&value| value == 1.0).count();
         let negative = assignment.iter().filter(|&&value| value == -1.0).count();
-        if assignment.len() != training.len()
-            || positive != negative
-            || positive + negative != assignment.len()
-        {
+        if (assignment.len(), positive + negative, positive) != (count, count, negative) {
             return Err("expected one balanced ±1 assignment per training sequence".into());
         }
     }
-    for &seed in &plan.seeds {
-        for condition in CONDITIONS {
-            serde_json::to_writer(
-                &mut *writer,
-                &record(data, &training, plan, (seed, condition), None)?,
-            )?;
-            writeln!(writer)?;
-        }
-        for (index, values) in assignments.iter().enumerate() {
-            let row = record(
-                data,
-                &training,
-                plan,
-                (seed, Condition::Aligned),
-                Some((index, values)),
-            )?;
-            serde_json::to_writer(&mut *writer, &row)?;
-            writeln!(writer)?;
-        }
+    Ok(())
+}
+
+fn write_seed(
+    data: &Dataset,
+    plan: &Plan,
+    training: &[Trial<'_>],
+    seed: u64,
+    assignments: &[Vec<f32>],
+    writer: &mut impl Write,
+) -> Result<()> {
+    for condition in CONDITIONS {
+        serde_json::to_writer(
+            &mut *writer,
+            &record(data, training, plan, (seed, condition), None)?,
+        )?;
+        writeln!(writer)?;
+    }
+    for (index, values) in assignments.iter().enumerate() {
+        let row = record(
+            data,
+            training,
+            plan,
+            (seed, Condition::Aligned),
+            Some((index, values)),
+        )?;
+        serde_json::to_writer(&mut *writer, &row)?;
+        writeln!(writer)?;
     }
     Ok(())
 }

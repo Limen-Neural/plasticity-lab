@@ -30,16 +30,17 @@ deterministic target phase is built into the input, so a binary input-count
 AUROC is inapplicable there.
 
 For a future confirmatory replay, lock fresh held-out IDs and all parameters
-before evaluation. For each seed and prespecified order, randomize reward
-assignment independently across training slots, preserving positive/negative
-counts and the input/RNG streams. Include aligned and reversed assignments
-in the randomization space. Enumerate the whole space for the four-probe
-Synfire design (six assignments) and draw 999 balanced assignments for a
-digit design. Evaluate the same aligned-minus-null statistic (mean score
-over the locked seeds) by replaying each assignment with the shared seeds.
-Hold timing and order fixed in each permutation. Use the exact upper-tail
-fraction for enumeration and the plus-one upper-tail estimate for Monte
-Carlo. Prespecify a single primary contrast per benchmark and correct across
+before evaluation. For each prespecified order, use one balanced reward
+assignment per draw and reuse it across all five seeds. Preserve the number
+of positive and negative rewards and keep input, timing and seed-specific RNG
+streams fixed. Include the aligned and reversed assignments in the
+randomization space. Enumerate all six balanced assignments for the
+four-probe Synfire design. For a digit design, draw 999 assignments
+independently and uniformly with replacement from the balanced assignments.
+Score each assignment by its mean held-out score over the five locked seeds.
+Compare those means to the aligned mean for the same order. For enumeration,
+divide the number of means at least as high as aligned by six. For Monte
+Carlo, add one to that count and divide by 1,000. Prespecify a single primary contrast per benchmark and correct across
 benchmark claims if testing several. Six assignments cannot support a 5%
 single-order test. Run reversed input order as a robustness check with event
 anchors attached to sample IDs. Include the other negative controls and the

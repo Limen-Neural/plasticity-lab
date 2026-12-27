@@ -334,7 +334,7 @@ pub fn run_assignments(
     let training = trials(data, plan)?;
     validate_assignments(assignments, training.len())?;
     for &seed in &plan.seeds {
-        write_seed(data, plan, &training, (seed, assignments), writer)?;
+        write_seed((data, plan), &training, (seed, assignments), writer)?;
     }
     Ok(())
 }
@@ -351,8 +351,7 @@ fn validate_assignments(assignments: &[Vec<f32>], count: usize) -> Result<()> {
 }
 
 fn write_seed(
-    data: &Dataset,
-    plan: &Plan,
+    (data, plan): (&Dataset, &Plan),
     training: &[Trial<'_>],
     (seed, assignments): (u64, &[Vec<f32>]),
     writer: &mut impl Write,

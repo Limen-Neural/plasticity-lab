@@ -13,8 +13,9 @@ sys.path.insert(0, str(EXPERIMENTS))
 from digit_replays import mnist_records, nmnist_records
 from mnist import replay as mnist
 from nmnist import summarize as nmnist
+from order_sensitivity import report_order
 from replay_pins import checked, read_json
-from reporting import SEEDS, report, report_order, score_auc
+from reporting import SEEDS, report, score_auc
 
 def synfire_records():
     raw = checked("synfire", (EXPERIMENTS / "synfire/results.jsonl").read_bytes(), 35)

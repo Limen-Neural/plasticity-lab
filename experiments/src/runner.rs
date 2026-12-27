@@ -230,8 +230,7 @@ fn train_trials<'a>(
     session: &mut Session<'_>,
     training: &[Trial<'a>],
     condition: Condition,
-    seed: u64,
-    assignment: Option<&[f32]>,
+    values: &[f32],
 ) -> Result<(Vec<Output<'a>>, Vec<serde_json::Value>)> {
     let mut outputs = Vec::new();
     let mut schedule = Vec::new();
@@ -242,8 +241,7 @@ fn train_trials<'a>(
     if condition == Condition::Shifted {
         delay -= session.plan.shift_ticks;
     }
-    let values = assignment.map_or_else(|| rewards(training, condition, seed), <[f32]>::to_vec);
-    for (trial, reward) in training.iter().zip(values) {
+    for (trial, &reward) in training.iter().zip(values) {
         let payout = trial.anchor + delay;
         outputs.push(session.train(trial.sample, reward, payout)?);
         schedule.push(json!({"id":trial.sample.id,"tick":payout,"reward":reward}));
@@ -261,13 +259,14 @@ fn record(
     let mut session = Session::new(data.pin.channels, plan, seed, condition);
     let initial = session.net.neurons[0].weights.clone();
     let initial_state = format!("{:x}", Sha256::digest(serde_json::to_vec(&session.net)?));
-    let (mut outputs, schedule) = train_trials(
-        &mut session,
-        training,
-        condition,
-        seed,
-        assignment.map(|(_, values)| values),
-    )?;
+    let generated;
+    let values = if let Some((_, values)) = assignment {
+        values
+    } else {
+        generated = rewards(training, condition, seed);
+        &generated
+    };
+    let (mut outputs, schedule) = train_trials(&mut session, training, condition, values)?;
     let training_rng_after = session.rng.random::<u64>();
     let weights = &session.net.neurons[0].weights;
     let delta: f64 = initial
@@ -325,7 +324,7 @@ pub fn run_assignments(
     let training = trials(data, plan)?;
     validate_assignments(assignments, training.len())?;
     for &seed in &plan.seeds {
-        write_seed(data, plan, &training, seed, assignments, writer)?;
+        write_seed(data, plan, &training, (seed, assignments), writer)?;
     }
     Ok(())
 }
@@ -345,25 +344,16 @@ fn write_seed(
     data: &Dataset,
     plan: &Plan,
     training: &[Trial<'_>],
-    seed: u64,
-    assignments: &[Vec<f32>],
+    (seed, assignments): (u64, &[Vec<f32>]),
     writer: &mut impl Write,
 ) -> Result<()> {
-    for condition in CONDITIONS {
-        serde_json::to_writer(
-            &mut *writer,
-            &record(data, training, plan, (seed, condition), None)?,
-        )?;
-        writeln!(writer)?;
-    }
-    for (index, values) in assignments.iter().enumerate() {
-        let row = record(
-            data,
-            training,
-            plan,
-            (seed, Condition::Aligned),
-            Some((index, values)),
-        )?;
+    let controls = CONDITIONS.into_iter().map(|condition| (condition, None));
+    let permutations = assignments
+        .iter()
+        .enumerate()
+        .map(|(index, values)| (Condition::Aligned, Some((index, values.as_slice()))));
+    for (condition, assignment) in controls.chain(permutations) {
+        let row = record(data, training, plan, (seed, condition), assignment)?;
         serde_json::to_writer(&mut *writer, &row)?;
         writeln!(writer)?;
     }

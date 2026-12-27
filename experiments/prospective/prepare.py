@@ -171,19 +171,19 @@ def prepare_orders(name, source, plan_path):
     train = [row for row in samples if row["split"] == "train"]
     evaluation = [row for row in samples if row["split"] != "train"]
     assignments = reward_assignments(name, len(train))
-    for order in ("forward", "backward"):
-        base = f"{name}-{order}"
-        plan = load(plan_path)
-        training = train
-        rewards = assignments
-        if order == "backward":
-            training = train[::-1]
-            rewards = [row[::-1] for row in assignments]
-            if "reward_events" in plan:
-                plan["reward_events"].reverse()
-        save_trace(base, load(source.with_suffix(".pin.json")), training + evaluation)
-        Path(f"{base}.plan.json").write_bytes(fixture.encode(plan))
-        Path(f"{base}.assignments.json").write_bytes(fixture.encode(rewards))
+    plan = load(plan_path)
+    pin = load(source.with_suffix(".pin.json"))
+    save_order(f"{name}-forward", pin, train + evaluation, plan, assignments)
+    if "reward_events" in plan:
+        plan["reward_events"].reverse()
+    save_order(f"{name}-backward", pin, train[::-1] + evaluation, plan,
+               [row[::-1] for row in assignments])
+
+
+def save_order(base, pin, samples, plan, assignments):
+    save_trace(base, pin, samples)
+    Path(f"{base}.plan.json").write_bytes(fixture.encode(plan))
+    Path(f"{base}.assignments.json").write_bytes(fixture.encode(assignments))
 
 
 def main():

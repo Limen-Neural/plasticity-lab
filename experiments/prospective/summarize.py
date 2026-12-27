@@ -48,30 +48,54 @@ def output_counts(rows, held, is_ring):
     return sum(o["silent"] for o in rows), sum(o["saturated"] for o in rows), ceiling
 
 
+def final_payout(row):
+    paid, = [event["id"] for event in row["reward_schedule"] if event["reward"] == 1]
+    return paid
+
+
+def score_rows(records, held, is_ring):
+    for condition, seed, row in records:
+        rows = [o for o in row["outputs"] if o["split"] == "held_out"]
+        numerator, denominator = held_score(rows, held, is_ring)
+        yield (condition, seed), numerator, denominator, row["frozen_ticks_checked"]
+        if condition == "aligned":
+            yield ("input_only", seed), input_score(rows, held, is_ring), denominator, 0
+
+
+def collect_scores(scored, base, draws):
+    scores = {}
+    denominators = set()
+    ticks = 0
+    for key, numerator, denominator, checked_ticks in scored:
+        require(key not in scores, f"{base}: duplicate replay")
+        scores[key] = numerator
+        denominators.add(denominator)
+        ticks += checked_ticks
+    denominator, = denominators
+    expected = {(key, seed) for key in (*CONTROLS, *range(draws)) for seed in SEEDS}
+    require(set(scores) == expected, f"{base}: missing or extra rows")
+    return scores, denominator, ticks
+
+
+def track_controls(records, held, is_ring, diagnostics, final_ids):
+    for condition, seed, row in records:
+        if isinstance(condition, str):
+            rows = [o for o in row["outputs"] if o["split"] == "held_out"]
+            diagnostics[condition, seed] = output_counts(rows, held, is_ring)
+        if condition == "final_reward_only":
+            final_ids.add(final_payout(row))
+        yield condition, seed, row
+
+
 def replay_scores(base, is_ring):
     draws = 6 if is_ring else 999
     samples, assignments, inputs = read_inputs(base, SEEDS, draws)
     held = [s for s in samples if s["split"] == "held_out"]
-    scores, diagnostics, final_ids = {}, {}, set()
-    denominators = set()
-    ticks = 0
-    for key, seed, row in verified_rows(base, assignments, inputs):
-        require((key, seed) not in scores, f"{base}: duplicate replay")
-        rows = [o for o in row["outputs"] if o["split"] == "held_out"]
-        scores[key, seed], denominator = held_score(rows, held, is_ring)
-        denominators.add(denominator)
-        ticks += row["frozen_ticks_checked"]
-        if isinstance(key, str):
-            diagnostics[key, seed] = output_counts(rows, held, is_ring)
-        if key == "final_reward_only":
-            paid, = [e["id"] for e in row["reward_schedule"] if e["reward"] == 1]
-            final_ids.add(paid)
-        if key == "aligned":
-            scores["input_only", seed] = input_score(rows, held, is_ring)
-    denominator, = denominators
+    diagnostics, final_ids = {}, set()
+    records = verified_rows(base, assignments, inputs)
+    controls = track_controls(records, held, is_ring, diagnostics, final_ids)
+    scores, denominator, ticks = collect_scores(score_rows(controls, held, is_ring), base, draws)
     final_id, = final_ids
-    expected = {(key, seed) for key in (*CONTROLS, *range(draws)) for seed in SEEDS}
-    require(set(scores) == expected, f"{base}: missing or extra rows")
     return scores, diagnostics, denominator, final_id, ticks
 
 
@@ -118,11 +142,18 @@ def report_controls(scores, diag, denom, ref):
         wins = sum(gain > 0 for gain in gains)
         if key != "aligned":
             effects.append(meets_minimum(ref, values, denom, wins))
-        cells = " | ".join(f"{value / denom:.5f}" for value in values)
-        counts = " / ".join(map(str, map(sum, zip(*(diag[key, s] for s in SEEDS))))) \
-            if key != "input_only" else "—"
-        print(f"| {key} | {cells} | {paired(gains)} | {wins} | {counts} |")
+        print_control(key, ([value / denom for value in values], gains, wins), diag)
     return all(effects)
+
+
+def print_control(key, measurements, diag):
+    values, gains, wins = measurements
+    cells = " | ".join(f"{value:.5f}" for value in values)
+    counts = "—"
+    if key != "input_only":
+        totals = map(sum, zip(*(diag[key, seed] for seed in SEEDS)))
+        counts = " / ".join(map(str, totals))
+    print(f"| {key} | {cells} | {paired(gains)} | {wins} | {counts} |")
 
 
 def check_order_pair(name):

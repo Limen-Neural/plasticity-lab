@@ -163,14 +163,15 @@ def prepare_orders(name, source, plan_path):
     assignments = reward_assignments(name, len(train))
     plan = load(plan_path)
     pin = load(source.with_suffix(".pin.json"))
-    save_order(f"{name}-forward", pin, train + evaluation, plan, assignments)
+    save_order(f"{name}-forward", pin, train + evaluation, (plan, assignments))
     if "reward_events" in plan:
         plan["reward_events"].reverse()
-    save_order(f"{name}-backward", pin, train[::-1] + evaluation, plan,
-               [row[::-1] for row in assignments])
+    save_order(f"{name}-backward", pin, train[::-1] + evaluation,
+               (plan, [row[::-1] for row in assignments]))
 
 
-def save_order(base, pin, samples, plan, assignments):
+def save_order(base, pin, samples, schedule):
+    plan, assignments = schedule
     save_trace(base, pin, samples)
     Path(f"{base}.plan.json").write_bytes(fixture.encode(plan))
     Path(f"{base}.assignments.json").write_bytes(fixture.encode(assignments))

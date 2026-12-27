@@ -19,6 +19,7 @@ scratch=/path/to/prepared/scratch
 cargo build --release --locked --manifest-path experiments/Cargo.toml
 (
   cd "$scratch"
+  uv pip install --python venv/bin/python requests==2.34.2
   OPENBLAS_NUM_THREADS=1 venv/bin/python -B "$repo/experiments/prospective/prepare.py"
   sha256sum -c "$repo/experiments/prospective/inputs.sha256"
 )

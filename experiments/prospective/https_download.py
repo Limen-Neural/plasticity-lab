@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Fetch benchmark inputs over HTTPS, including redirects."""
 
-from http.client import HTTPSConnection, HTTPException
+from importlib import import_module
 from urllib.parse import urljoin, urlsplit
+
+requests = import_module("requests")
 
 
 def request_https(url):
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.hostname:
         raise ValueError("expected HTTPS download")
-    connection = HTTPSConnection(parts.hostname, parts.port, timeout=60)
-    try:
-        target = parts.path + ("?" + parts.query if parts.query else "")
-        connection.request("GET", target)
-        response = connection.getresponse()
-        return response.status, response.getheader("Location"), response.read()
-    finally:
-        connection.close()
+    with requests.get(url, timeout=60, allow_redirects=False) as response:
+        return response.status_code, response.headers.get("Location"), response.content
 
 
 def follow_download(url):
@@ -34,6 +30,6 @@ def download(url):
     for _ in range(4):
         try:
             return follow_download(url)
-        except (OSError, HTTPException):
+        except OSError:
             continue
     return follow_download(url)

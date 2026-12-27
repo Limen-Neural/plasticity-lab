@@ -62,7 +62,8 @@ def replay_assignment(row, assignments):
         require("assignment_index" not in row, "named condition has an assignment index")
         return condition, None
     index = row.get("assignment_index")
-    require(type(index) is int, "permutation requires an integer assignment index")
+    require(isinstance(index, int) and not isinstance(index, bool),
+            "permutation requires an integer assignment index")
     require(0 <= index < len(assignments), "permutation assignment index out of range")
     return index, assignments[index]
 

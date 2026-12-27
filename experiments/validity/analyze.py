@@ -8,14 +8,17 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-EXPERIMENTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(EXPERIMENTS))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from digit_replays import mnist_records, nmnist_records
 from mnist import replay as mnist
 from nmnist import summarize as nmnist
 from order_sensitivity import report_order
 from replay_pins import checked, read_json
 from reporting import SEEDS, report, score_auc
+
+EXPERIMENTS = Path(__file__).resolve().parents[1]
+
 
 def synfire_records():
     raw = checked("synfire", (EXPERIMENTS / "synfire/results.jsonl").read_bytes(), 35)

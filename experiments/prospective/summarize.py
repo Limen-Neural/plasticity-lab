@@ -77,7 +77,8 @@ def collect_scores(scored, base, draws):
     return scores, denominator, ticks
 
 
-def track_controls(records, held, is_ring, diagnostics, final_ids):
+def track_controls(records, held, is_ring, controls):
+    diagnostics, final_ids = controls
     for condition, seed, row in records:
         if isinstance(condition, str):
             rows = [o for o in row["outputs"] if o["split"] == "held_out"]
@@ -93,7 +94,7 @@ def replay_scores(base, is_ring):
     held = [s for s in samples if s["split"] == "held_out"]
     diagnostics, final_ids = {}, set()
     records = verified_rows(base, assignments, inputs)
-    controls = track_controls(records, held, is_ring, diagnostics, final_ids)
+    controls = track_controls(records, held, is_ring, (diagnostics, final_ids))
     scores, denominator, ticks = collect_scores(score_rows(controls, held, is_ring), base, draws)
     final_id, = final_ids
     return scores, diagnostics, denominator, final_id, ticks
@@ -199,6 +200,7 @@ def report_gate(forward, backward):
     effect = f"forward {'pass' if forward[1] else 'fail'}, backward {'pass' if backward[1] else 'fail'}"
     print(f"\nAttribution gate: **{'passed' if passes else 'did not pass'}** "
           f"(effect criteria: {effect}).")
+
 
 if __name__ == "__main__":
     main()

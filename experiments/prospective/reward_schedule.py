@@ -6,14 +6,14 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def check_schedule(row, train, assignment, plan, ticks):
+def check_schedule(row, train, assignment, timing):
     condition = row["condition"]
     schedule = row["reward_schedule"]
     if condition == "untrained":
         require(not schedule, "untrained reward schedule")
         return
     check_rewards(condition, schedule, train, assignment)
-    check_timing(condition, schedule, train, plan, ticks)
+    check_timing(condition, schedule, train, timing)
 
 
 def check_rewards(condition, schedule, train, assignment):
@@ -33,7 +33,8 @@ def check_rewards(condition, schedule, train, assignment):
         require(actual == expected, f"incorrect reward values for {condition}")
 
 
-def check_timing(condition, schedule, train, plan, ticks):
+def check_timing(condition, schedule, train, timing):
+    plan, ticks = timing
     anchors = {event["id"]: event["tick"] for event in plan.get("reward_events", [])}
     shift = plan["shift_ticks"] if condition == "shifted" else 0
     require([(e["id"], e["tick"]) for e in schedule] ==

@@ -249,13 +249,23 @@ fn train_trials<'a>(
     Ok((outputs, schedule))
 }
 
+struct ReplayCondition<'a> {
+    seed: u64,
+    condition: Condition,
+    assignment: Option<(usize, &'a [f32])>,
+}
+
 fn record(
     data: &Dataset,
     training: &[Trial<'_>],
     plan: &Plan,
-    (seed, condition): (u64, Condition),
-    assignment: Option<(usize, &[f32])>,
+    replay: ReplayCondition<'_>,
 ) -> Result<serde_json::Value> {
+    let ReplayCondition {
+        seed,
+        condition,
+        assignment,
+    } = replay;
     let mut session = Session::new(data.pin.channels, plan, seed, condition);
     let initial = session.net.neurons[0].weights.clone();
     let initial_state = format!("{:x}", Sha256::digest(serde_json::to_vec(&session.net)?));
@@ -353,7 +363,16 @@ fn write_seed(
         .enumerate()
         .map(|(index, values)| (Condition::Aligned, Some((index, values.as_slice()))));
     for (condition, assignment) in controls.chain(permutations) {
-        let row = record(data, training, plan, (seed, condition), assignment)?;
+        let row = record(
+            data,
+            training,
+            plan,
+            ReplayCondition {
+                seed,
+                condition,
+                assignment,
+            },
+        )?;
         serde_json::to_writer(&mut *writer, &row)?;
         writeln!(writer)?;
     }

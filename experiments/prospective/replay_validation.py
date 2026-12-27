@@ -34,7 +34,7 @@ def validate(row, replay, assignment, markers):
         value = row[key]
         marker = (row["seed"], key)
         require(value == markers.setdefault(marker, value), f"{base}: RNG or initialization mismatch")
-    check_schedule(row, train, assignment, plan, pin["ticks"])
+    check_schedule(row, train, assignment, (plan, pin["ticks"]))
 
 
 def read_inputs(base, seeds, draws):

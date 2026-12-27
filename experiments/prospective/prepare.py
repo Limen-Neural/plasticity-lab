@@ -9,8 +9,8 @@ import random
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.error import URLError
-from urllib.request import urlopen
+
+from https_download import download
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "fixtures" / "external"))
@@ -31,17 +31,6 @@ def load(path):
 def require(condition, message):
     if not condition:
         raise ValueError(message)
-
-
-def download(url):
-    require(url.startswith(f"{HUB}/"), "unexpected download origin")
-    for attempt in range(5):
-        try:
-            with urlopen(url, timeout=60) as response:  # nosec B310 - pinned HTTPS origin
-                return response.read()
-        except (URLError, TimeoutError):
-            if attempt == 4:
-                raise
 
 
 def check_split(samples, old, hashes):
@@ -77,12 +66,13 @@ def synthetic():
 
 def mnist_digits():
     images, labels = mnist.load_mnist(Path("."))
-    pin, params = mnist.load_model(Path("nir-rs"))
+    model = mnist.load_model(Path("nir-rs"))
     for pair in ((0, 1), (3, 8)):
-        prepare_mnist_pair(pair, images, labels, pin, params)
+        prepare_mnist_pair(pair, images, labels, model)
 
 
-def prepare_mnist_pair(pair, images, labels, pin, params):
+def prepare_mnist_pair(pair, images, labels, model):
+    pin, params = model
     name = f"{pair[0]}-{pair[1]}"
     old = load(EXPERIMENTS / "mnist" / f"{name}.json")["samples"]
     samples = [row for row in old if row["split"] != "held_out"]

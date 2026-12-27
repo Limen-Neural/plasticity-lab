@@ -8,9 +8,7 @@ from pathlib import Path
 from struct import pack, unpack
 
 
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
+from reward_schedule import check_schedule, require
 
 
 def load(base, suffix):
@@ -36,42 +34,7 @@ def validate(row, replay, assignment, markers):
         value = row[key]
         marker = (row["seed"], key)
         require(value == markers.setdefault(marker, value), f"{base}: RNG or initialization mismatch")
-    check_schedule(row, train, assignment, plan, pin)
-
-
-def check_schedule(row, train, assignment, plan, pin):
-    condition = row["condition"]
-    schedule = row["reward_schedule"]
-    if condition == "untrained":
-        require(not schedule, "untrained reward schedule")
-        return
-    check_rewards(condition, schedule, train, assignment)
-    check_timing(condition, schedule, train, plan, pin["ticks"])
-
-
-def check_rewards(condition, schedule, train, assignment):
-    signed = [2 * s["label"] - 1 for s in train]
-    final = max(i for i, value in enumerate(signed) if value == 1)
-    actual = [event["reward"] for event in schedule]
-    expected_reverse = [-v for v in signed]
-    expected = {
-        "reversed": expected_reverse,
-        "permutation": assignment,
-        "final_reward_only": [int(i == final) for i in range(len(train))],
-    }.get(condition, signed)
-    if condition == "shuffled":
-        require(sorted(actual) == sorted(signed), "unbalanced shuffled schedule")
-        require(actual not in (signed, expected_reverse), "invalid shuffled schedule")
-    else:
-        require(actual == expected, f"incorrect reward values for {condition}")
-
-
-def check_timing(condition, schedule, train, plan, ticks):
-    anchors = {event["id"]: event["tick"] for event in plan.get("reward_events", [])}
-    shift = plan["shift_ticks"] if condition == "shifted" else 0
-    require([(e["id"], e["tick"]) for e in schedule] ==
-            [(s["id"], anchors.get(s["id"], ticks) + plan["delay_ticks"] - shift)
-             for s in train], "incorrect reward timing or ID")
+    check_schedule(row, train, assignment, plan, pin["ticks"])
 
 
 def read_inputs(base, seeds, draws):
@@ -93,12 +56,22 @@ def read_inputs(base, seeds, draws):
     return samples, assignments, (train, evaluation, base, plan, pin)
 
 
+def replay_assignment(row, assignments):
+    condition = row["condition"]
+    if condition != "permutation":
+        require("assignment_index" not in row, "named condition has an assignment index")
+        return condition, None
+    index = row.get("assignment_index")
+    require(type(index) is int, "permutation requires an integer assignment index")
+    require(0 <= index < len(assignments), "permutation assignment index out of range")
+    return index, assignments[index]
+
+
 def verified_rows(base, assignments, inputs):
     markers = {}
     with gzip.open(f"{base}.replay.jsonl.gz", "rt") as stream:
         for line in stream:
             row = json.loads(line)
-            key = row.get("assignment_index", row["condition"])
-            assignment = assignments[key] if row["condition"] == "permutation" else None
+            key, assignment = replay_assignment(row, assignments)
             validate(row, inputs, assignment, markers)
             yield key, int(row["seed"]), row

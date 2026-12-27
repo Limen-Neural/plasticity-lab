@@ -114,8 +114,8 @@ def mnist_records(directory):
     return batches
 
 
-def nmnist_records(path, directory):
-    lines = path.read_bytes().splitlines(keepends=True)
+def nmnist_records(raw_replay, directory):
+    lines = raw_replay.splitlines(keepends=True)
     models = {"pabogdan/nmnistcnn": "synfire", "Krishnav1234/neurocuda-cnn-nmnist-snn": "neurocuda"}
     streams = {model: bytearray() for model in models.values()}
     for line in lines:
@@ -137,14 +137,16 @@ def nmnist_records(path, directory):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("paired_nmnist", type=Path, help="paired raw JSONL artifact from LIM-1193")
-    args = parser.parse_args()
+    parser = argparse.ArgumentParser(
+        description=__doc__, epilog="Read the paired raw JSONL artifact from LIM-1193 on stdin."
+    )
+    parser.parse_args()
+    paired_nmnist = sys.stdin.buffer.read()
     with TemporaryDirectory() as folder:
         directory = Path(folder)
         synfire, phase_score = synfire_records()
         mnist_batches = mnist_records(directory)
-        nmnist_batches = nmnist_records(args.paired_nmnist, directory)
+        nmnist_batches = nmnist_records(paired_nmnist, directory)
         report("Synthetic Synfire", synfire, phase_score, input_baseline=False)
         summaries = {}
         for (pair, order), records in mnist_batches.items():

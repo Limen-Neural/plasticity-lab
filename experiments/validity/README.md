@@ -70,7 +70,7 @@ original [paired N-MNIST JSONL artifact](https://app.replicas.dev/artifacts/6089
 
 ```sh
 replicas artifact download 6089a073-d42f-4cab-9b49-476cbfae8fe8 /tmp/paired-nmnist.jsonl
-python3 -B experiments/validity/analyze.py /tmp/paired-nmnist.jsonl
+python3 -B experiments/validity/analyze.py < /tmp/paired-nmnist.jsonl
 ```
 
 ### Synthetic Synfire

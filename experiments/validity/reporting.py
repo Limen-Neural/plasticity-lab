@@ -33,28 +33,37 @@ def report_row(condition, values, delta, counts):
           f"{mean(delta):+.5f} ± {stdev(delta):.5f} | {wtl} | {counts} |")
 
 
-def report(title, records, score, input_baseline):
-    print(f"\n### {title}\n")
-    print("| Condition | 7 | 19 | 42 | 73 | 101 | Mean | Aligned − condition (mean ± SD) | W/T/L | Exact vectors | Silent / saturated |")
-    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-    aligned = [nmnist.held_out(records[seed, "aligned"]) for seed in SEEDS]
-    field = "spike_count" if input_baseline else "spike_ticks"
-    vectors = [[row[field] for row in examples] for examples in aligned]
-    ref = list(map(score, aligned))
+def held_out_trials(records, condition):
+    return [nmnist.held_out(records[seed, condition]) for seed in SEEDS]
+
+
+def report_conditions(records, score, ref, field):
+    vectors = [[row[field] for row in examples] for examples in held_out_trials(records, "aligned")]
     summaries = {}
     for condition in nmnist.CONDITIONS:
-        trials = [nmnist.held_out(records[seed, condition]) for seed in SEEDS]
+        trials = held_out_trials(records, condition)
         values = list(map(score, trials))
         delta = [a - b for a, b in zip(ref, values, strict=True)]
         summaries[condition] = delta
         report_row(condition, values, delta, diagnostics(trials, field, vectors))
+    return summaries["final_reward_only"]
+
+
+def report(title, records, score, input_baseline):
+    print(f"\n### {title}\n")
+    print("| Condition | 7 | 19 | 42 | 73 | 101 | Mean | Aligned − condition (mean ± SD) | W/T/L | Exact vectors | Silent / saturated |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    aligned = held_out_trials(records, "aligned")
+    field = "spike_count" if input_baseline else "spike_ticks"
+    ref = list(map(score, aligned))
+    final_gap = report_conditions(records, score, ref, field)
     if input_baseline:
         values = [score_auc(rows, "input_count") for rows in aligned]
         delta = [a - b for a, b in zip(ref, values, strict=True)]
         report_row("input only", values, delta, "— | —")
     ticks = sum(row["frozen_ticks_checked"] for row in records.values())
     print(f"\nFrozen-state checks passed on {ticks:,} evaluation ticks.")
-    return ref, summaries["final_reward_only"]
+    return ref, final_gap
 
 
 def report_order(pair, batches, summaries):

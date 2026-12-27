@@ -23,6 +23,9 @@ plan, all five seeds and raw results for each control.
 For the real MNIST digit pairs, see the [NeuroCUDA protocol](mnist/README.md)
 and its per-seed results. The synthetic bar probe is not a classification test.
 
+The [cross-model validity report](validity/README.md) compares aligned rewards
+with matched controls on the pinned Synfire, MNIST and N-MNIST replays.
+
 ## Input contract
 
 Use [the probe pins and traces](../fixtures/external/README.md) as examples.

@@ -54,7 +54,7 @@ def evaluation_keys(rows):
     return [sample_key(row) for row in rows if row["split"] != "train"]
 
 
-def validate_records(records, manifest, plan, pin):
+def validate_records(records, manifest, plan, pin, *, ticks=16):
     model = pin["model"]
     training = [row["id"] for row in manifest if row["split"] == "train"]
     evaluation = evaluation_keys(manifest)
@@ -63,7 +63,7 @@ def validate_records(records, manifest, plan, pin):
         "training_ids": training,
         "pin": pin,
         "frozen_state_preserved": True,
-        "frozen_ticks_checked": 16 * len(evaluation),
+        "frozen_ticks_checked": ticks * len(evaluation),
         "plan": serialized_plan(plan),
     }
     for row in records:

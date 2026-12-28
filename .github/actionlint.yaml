@@ -1,0 +1,3 @@
+# GitHub-hosted label missing from Qlty's actionlint 1.7.9; built in since 1.7.12.
+self-hosted-runner:
+  labels: [macos-26-intel]

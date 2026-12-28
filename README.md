@@ -473,7 +473,55 @@ fn main() {
 
 A starting seed replays a session from the beginning given the same network checkpoint, config, and data. Mid-run resume needs the generator's already-advanced state, or a catch-up pass that replays every prior draw; reseeding from the original seed after a mid-session snapshot does not continue the same stream. `StdRng` traces are for a given `rand` version and target, not a portable cross-platform byte stream.
 
-Checkpointing is still application-owned. Persist the network (neuromod already serde's `SpikingNetwork`) together with that RNG state. This crate does not ingest replay files.
+#### Resuming from a caller-owned checkpoint
+
+After a successful tick, save these together at the same boundary:
+
+- The complete `SpikingNetwork` (including membrane and prediction state, spike
+  times, global step, weights, thresholds, eligibility traces and modulators).
+  Restore it without calling `reset()`; a delayed reward still needs those traces.
+- `TrainingConfig`, including the reward mapping, to construct a fresh trainer.
+- The advanced RNG, **separate** from the network. The test below keeps
+  `SmallRng` in memory on the same target and `rand` version; its JSON snapshot
+  alone cannot resume a process after a restart.
+- The exact ordered inputs and rewards (or their pinned source and generation
+  settings), and the index of the **next** tick. Include quiet ticks and pending
+  payouts. If rewards are scheduled dynamically, save the queue and its timing too.
+
+`TrainingSummary` describes one `run_session_with_rng` call, not the lifetime
+of the network. For full-run metrics, add step and spike counts, accumulate
+rewards in order in `f64` and divide by the total step count, and measure drift
+from the original weights and thresholds. Don't average the two session means
+or treat the suffix's starting state as the run's baseline.
+
+The checkout-only `experiments/tests/checkpoint_resume.rs` test uses the pinned
+Synfire training samples as one continuous stream. It stops during the second
+reward delay, restores the network, config and cursor from JSON, and continues
+with the saved RNG. It compares every remaining tick's spikes, the final
+serialized network and subsequent RNG draws against uninterrupted training.
+Plasticity Lab does not provide a checkpoint format or load replay files.
+
+From a checkout with the locked dependencies cached, run the test offline:
+
+```sh
+cargo +1.88.0 test --locked --offline --manifest-path experiments/Cargo.toml --test checkpoint_resume
+```
+
+To exercise the same consumer against the packaged 0.4.0 candidate instead,
+run from a clean checkout. Extract outside the repository so the consumer's
+`..` dependency resolves to the archive, not the working tree:
+
+```sh
+cargo +1.88.0 package --locked --offline --all-features
+work=$(mktemp -d)
+tar -xzf target/package/plasticity-lab-0.4.0.crate -C "$work" --strip-components=1
+mkdir -p "$work/experiments/src" "$work/fixtures/external"
+cp experiments/Cargo.toml experiments/Cargo.lock experiments/probe.json "$work/experiments/"
+cp experiments/src/input.rs "$work/experiments/src/"
+cp -R experiments/tests "$work/experiments/"
+cp fixtures/external/synfire.json fixtures/external/synfire.pin.json "$work/fixtures/external/"
+cargo +1.88.0 test --locked --offline --manifest-path "$work/experiments/Cargo.toml" --test checkpoint_resume
+```
 
 `TrainingConfig` only exposes fields that drive an explicit code path in `train_step`. It does not expose a `learning_rate`, homeostasis setpoint, or `batch_size` knob: low-level STDP / homeostasis tuning is owned by `neuromod::SpikingNetwork`, which derives its own learning rate and thresholds from neuromodulator state, and batches are passed directly as `&[TrainingExample]` slices to `run_session` rather than configured. Scalar step APIs now return `TrainerError`, wrapping neuromod's `StepError` as `TrainerError::Step`; this makes invalid rewards explicit and consistent across scalar, explicit-modulator, and critic paths. See `CHANGELOG.md` for migration notes.
 

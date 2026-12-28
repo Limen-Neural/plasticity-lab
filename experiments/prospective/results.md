@@ -23,6 +23,14 @@ readouts and cannot support a release claim of alignment-specific learning.
   Reversing training changed the final paid example on both extractors
   with zero change in aligned AUROC on every seed.
 
+The digit permutation p-values compare the aligned statistic with the
+pre-registered distribution of balanced reward schedules. Aligned reward
+signs alternate in both training orders. The balanced draws can change sign
+runs, reward recency, and the last positive payout. Those timing differences
+can affect an order-sensitive readout, so the permutation comparison alone
+cannot isolate reward–label alignment. The locked attribution gate still
+failed for every benchmark.
+
 ## Integrity and leakage checks
 
 Each replay ran twice. All 40,370 records reproduced byte for byte, and all

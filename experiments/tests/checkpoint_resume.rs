@@ -81,6 +81,36 @@ fn checkpoint_after(
     (serde_json::to_vec(&state).unwrap(), rng)
 }
 
+fn resume_and_check_spikes(
+    snapshot: &[u8],
+    rng: &mut SmallRng,
+    ticks: &[TrainingExample],
+    expected: &[Vec<usize>],
+    payout: usize,
+) -> SpikingNetwork {
+    let (mut resumed, restored, cursor): (SpikingNetwork, TrainingConfig, usize) =
+        serde_json::from_slice(snapshot).unwrap();
+    let mut trainer = PlasticityTrainer::new(restored);
+    let before = resumed.neurons[0].weights.clone();
+    assert!(expected[cursor..].iter().any(|spikes| !spikes.is_empty()));
+    for (i, tick) in ticks.iter().enumerate().skip(cursor) {
+        let spikes = trainer
+            .train_step_with_rng(&mut resumed, &tick.stimuli, tick.reward, rng)
+            .unwrap();
+        assert_eq!(spikes, expected[i], "tick {i}");
+        if i == payout {
+            assert!(
+                resumed.neurons[0]
+                    .weights
+                    .iter()
+                    .zip(&before)
+                    .any(|(w, w0)| (w - w0).abs() > 1e-5)
+            );
+        }
+    }
+    resumed
+}
+
 #[test]
 fn resume_during_synfire_reward_delay() {
     let data = Dataset::load(
@@ -117,27 +147,8 @@ fn resume_during_synfire_reward_delay() {
         &ticks[..split],
     );
 
-    let (mut resumed, restored, cursor): (SpikingNetwork, TrainingConfig, usize) =
-        serde_json::from_slice(&snapshot).unwrap();
-    let mut trainer = PlasticityTrainer::new(restored);
-    let before = resumed.neurons[0].weights.clone();
     let at_split = next_draws(&rng);
-    assert!(expected[cursor..].iter().any(|spikes| !spikes.is_empty()));
-    for (i, tick) in ticks.iter().enumerate().skip(cursor) {
-        let spikes = trainer
-            .train_step_with_rng(&mut resumed, &tick.stimuli, tick.reward, &mut rng)
-            .unwrap();
-        assert_eq!(spikes, expected[i], "tick {i}");
-        if i == payout {
-            assert!(
-                resumed.neurons[0]
-                    .weights
-                    .iter()
-                    .zip(&before)
-                    .any(|(w, w0)| (w - w0).abs() > 1e-5)
-            );
-        }
-    }
+    let resumed = resume_and_check_spikes(&snapshot, &mut rng, &ticks, &expected, payout);
     assert_eq!(resumed.global_step, ticks.len() as i64);
     assert!(
         resumed.neurons[0]

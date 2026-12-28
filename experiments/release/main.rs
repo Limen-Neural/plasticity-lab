@@ -10,7 +10,10 @@ use std::hint::black_box;
 
 const CHANNELS: usize = 50;
 const STEPS: usize = 4000;
-const SEED: u64 = 42;
+// Public replay parameters, not security entropy. Both consumers use independent streams.
+const STIMULUS_SEED: u64 = 7;
+const WEIGHT_SEED: u64 = 19;
+const SESSION_SEED: u64 = 42;
 
 struct Workload {
     training: Vec<TrainingExample>,
@@ -18,7 +21,7 @@ struct Workload {
 }
 
 fn synthetic() -> Workload {
-    let mut rng = StdRng::seed_from_u64(7);
+    let mut rng = StdRng::seed_from_u64(STIMULUS_SEED);
     let mut stimuli = || (0..CHANNELS).map(|_| rng.random_range(0.0..0.3)).collect();
     Workload {
         training: (0..STEPS)
@@ -40,10 +43,40 @@ struct Trace {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Split {
+    Train,
+    Development,
+    HeldOut,
+}
+
+#[derive(Deserialize)]
 struct Sample {
-    split: String,
+    split: Split,
     label: u8,
     spikes: Vec<Vec<usize>>,
+}
+
+fn encode(spikes: &[usize]) -> Vec<f32> {
+    let mut stimuli = vec![0.0; CHANNELS];
+    for &channel in spikes {
+        stimuli[channel] = 1.0;
+    }
+    stimuli
+}
+
+fn training_ticks(sample: &Sample) -> impl Iterator<Item = TrainingExample> {
+    sample.spikes.iter().enumerate().map(|(tick, spikes)| {
+        let reward = if tick + 1 == sample.spikes.len() {
+            2.0 * f32::from(sample.label) - 1.0
+        } else {
+            0.0
+        };
+        TrainingExample {
+            stimuli: encode(spikes),
+            reward,
+        }
+    })
 }
 
 fn synfire() -> Workload {
@@ -56,25 +89,14 @@ fn synfire() -> Workload {
     assert_eq!(trace.channels, CHANNELS);
     let mut training = Vec::new();
     let mut held_out = Vec::new();
-    for sample in trace.samples {
-        if sample.split == "development" {
-            continue;
-        }
-        for (tick, spikes) in sample.spikes.iter().enumerate() {
-            let mut stimuli = vec![0.0; CHANNELS];
-            for &channel in spikes {
-                stimuli[channel] = 1.0;
-            }
-            if sample.split == "train" {
-                let reward = if tick + 1 == sample.spikes.len() {
-                    2.0 * f32::from(sample.label) - 1.0
-                } else {
-                    0.0
-                };
-                training.push(TrainingExample { stimuli, reward });
-            } else {
-                assert_eq!(sample.split, "held_out");
-                held_out.push(EvaluationExample { stimuli });
+    for sample in &trace.samples {
+        match sample.split {
+            Split::Train => training.extend(training_ticks(sample)),
+            Split::Development => continue,
+            Split::HeldOut => {
+                held_out.extend(sample.spikes.iter().map(|spikes| EvaluationExample {
+                    stimuli: encode(spikes),
+                }))
             }
         }
     }
@@ -88,7 +110,7 @@ fn synfire() -> Workload {
 
 fn readout() -> SpikingNetwork {
     let mut net = SpikingNetwork::with_dimensions(16, 0, CHANNELS);
-    let mut rng = StdRng::seed_from_u64(19);
+    let mut rng = StdRng::seed_from_u64(WEIGHT_SEED);
     for neuron in &mut net.neurons {
         neuron.threshold = 0.4;
         neuron.base_threshold = 0.4;
@@ -112,7 +134,7 @@ fn plasticity_bits(net: &SpikingNetwork) -> Vec<u32> {
 fn run(name: &str, data: &Workload, pass: &str) {
     let mut trainer = PlasticityTrainer::new(TrainingConfig::default());
     let mut net = readout();
-    let mut rng = StdRng::seed_from_u64(SEED);
+    let mut rng = StdRng::seed_from_u64(SESSION_SEED);
     let start = ProcessTime::now();
     let train = trainer
         .run_session_with_rng(&mut net, &data.training, &mut rng)
@@ -125,7 +147,7 @@ fn run(name: &str, data: &Workload, pass: &str) {
     assert!(train.weight_drifts.iter().flatten().any(|&d| d != 0.0));
     let learned = plasticity_bits(&net);
     let modulators = NeuroModulators::default();
-    let mut rng = StdRng::seed_from_u64(SEED);
+    let mut rng = StdRng::seed_from_u64(SESSION_SEED);
     let start = ProcessTime::now();
     let eval = trainer
         .run_eval_with_rng(&mut net, &data.held_out, &modulators, &mut rng)

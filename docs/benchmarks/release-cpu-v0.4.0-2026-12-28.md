@@ -54,7 +54,7 @@ These are plausible contributors, not measured per-change attribution.
   plasticity-lab 0.3.0 + neuromod 0.7.0. [Candidate lock](../../experiments/release/candidate/Cargo.lock):
   local plasticity-lab 0.4.0 at [`dc65dbd2b8792a591943460bf25af462efe2d485`](https://github.com/Limen-Neural/plasticity-lab/commit/dc65dbd2b8792a591943460bf25af462efe2d485)
   + crates.io neuromod 0.8.0. All other locked packages match, including rand 0.10.5.
-- The [driver](../../experiments/release/run.py) builds both before sampling.
+- The [driver](../../experiments/release/run.sh) builds both before sampling.
   Each pair runs one fresh process per version sequentially, published first
   on odd pairs and candidate first on even pairs. Each process runs synthetic
   then Synfire, one discarded warm-up and one measured train/frozen pass per
@@ -93,14 +93,17 @@ From the checkout containing the harness, use the recorded candidate source
 (`src/` and root `Cargo.toml`) to repeat this comparison. For a new candidate,
 record its SHA separately; a path dependency's lock entry does not pin source.
 Use an available logical CPU and a new output filename. Only the initial Cargo
-fetch needs registry access.
+fetch needs registry access. The [summary](../../experiments/release/summarize.py)
+rejects mismatched step or spike counts rather than comparing unequal work.
+The [original run](https://github.com/Limen-Neural/plasticity-lab/tree/98eb3ab5bfa76c3e3167300237dfc7ad9177868e/experiments/release)
+predates the split between the shell driver and CSV analysis.
 
 ```sh
 for version in published candidate; do
   cargo fetch --locked --manifest-path experiments/release/$version/Cargo.toml
 done
-CARGO_NET_OFFLINE=true taskset -c 3 python3 experiments/release/run.py > /tmp/release-cpu.csv
-python3 experiments/release/run.py --summary < /tmp/release-cpu.csv
+CARGO_NET_OFFLINE=true taskset -c 3 bash experiments/release/run.sh > /tmp/release-cpu.csv
+python3 experiments/release/summarize.py < /tmp/release-cpu.csv
 # Recompute this baseline without compiling or rerunning either consumer:
-python3 experiments/release/run.py --summary < docs/benchmarks/release-cpu-v0.4.0-2026-12-28.csv
+python3 experiments/release/summarize.py < docs/benchmarks/release-cpu-v0.4.0-2026-12-28.csv
 ```

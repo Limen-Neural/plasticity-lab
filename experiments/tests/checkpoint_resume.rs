@@ -82,20 +82,21 @@ fn checkpoint_after(
 }
 
 fn resume_and_check_spikes(
-    snapshot: &[u8],
-    rng: &mut SmallRng,
+    checkpoint: (Vec<u8>, SmallRng),
     ticks: &[TrainingExample],
     expected: &[Vec<usize>],
     payout: usize,
-) -> SpikingNetwork {
+) -> (SpikingNetwork, SmallRng) {
+    let (snapshot, mut rng) = checkpoint;
+    let at_split = next_draws(&rng);
     let (mut resumed, restored, cursor): (SpikingNetwork, TrainingConfig, usize) =
-        serde_json::from_slice(snapshot).unwrap();
+        serde_json::from_slice(&snapshot).unwrap();
     let mut trainer = PlasticityTrainer::new(restored);
     let before = resumed.neurons[0].weights.clone();
     assert!(expected[cursor..].iter().any(|spikes| !spikes.is_empty()));
     for (i, tick) in ticks.iter().enumerate().skip(cursor) {
         let spikes = trainer
-            .train_step_with_rng(&mut resumed, &tick.stimuli, tick.reward, rng)
+            .train_step_with_rng(&mut resumed, &tick.stimuli, tick.reward, &mut rng)
             .unwrap();
         assert_eq!(spikes, expected[i], "tick {i}");
         if i == payout {
@@ -108,7 +109,8 @@ fn resume_and_check_spikes(
             );
         }
     }
-    resumed
+    assert_ne!(next_draws(&rng), at_split);
+    (resumed, rng)
 }
 
 #[test]
@@ -140,15 +142,14 @@ fn resume_during_synfire_reward_delay() {
     let split = payout - 1;
     assert_eq!(ticks[split].reward, 0.0);
     assert_eq!(ticks[payout].reward, 1.0);
-    let (snapshot, mut rng) = checkpoint_after(
+    let checkpoint = checkpoint_after(
         readout(data.pin.channels, &plan),
         config,
         &initial_rng,
         &ticks[..split],
     );
 
-    let at_split = next_draws(&rng);
-    let resumed = resume_and_check_spikes(&snapshot, &mut rng, &ticks, &expected, payout);
+    let (resumed, rng) = resume_and_check_spikes(checkpoint, &ticks, &expected, payout);
     assert_eq!(resumed.global_step, ticks.len() as i64);
     assert!(
         resumed.neurons[0]
@@ -156,7 +157,6 @@ fn resume_during_synfire_reward_delay() {
             .iter()
             .any(|w| (w - INITIAL_WEIGHT).abs() > 1e-5)
     );
-    assert_ne!(next_draws(&rng), at_split);
     assert_eq!(
         serde_json::to_string(&resumed).unwrap(),
         serde_json::to_string(&full).unwrap()

@@ -17,6 +17,9 @@ def load(base, suffix):
 
 def validate(row, replay, assignment, markers):
     train, evaluation, base, plan, pin = replay
+    raw_seed = row.get("seed")
+    require(raw_seed in plan["seeds"], f"{base}: expected canonical seed from plan")
+    seed = int(raw_seed)
     untrained = row["condition"] == "untrained"
     outputs = row["outputs"] if untrained else row["outputs"][len(train):]
     require(row["pin"] == pin and row["plan"] == plan, f"{base}: replay input mismatch")
@@ -32,9 +35,10 @@ def validate(row, replay, assignment, markers):
         names.append("training_rng_after")
     for key in names:
         value = row[key]
-        marker = (row["seed"], key)
+        marker = (seed, key)
         require(value == markers.setdefault(marker, value), f"{base}: RNG or initialization mismatch")
     check_schedule(row, train, assignment, (plan, pin["ticks"]))
+    return seed
 
 
 def read_inputs(base, seeds, draws):
@@ -74,5 +78,5 @@ def verified_rows(base, assignments, inputs):
         for line in stream:
             row = json.loads(line)
             key, assignment = replay_assignment(row, assignments)
-            validate(row, inputs, assignment, markers)
-            yield key, int(row["seed"]), row
+            seed = validate(row, inputs, assignment, markers)
+            yield key, seed, row

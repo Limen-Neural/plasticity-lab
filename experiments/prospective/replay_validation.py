@@ -15,20 +15,32 @@ def load(base, suffix):
     return json.loads(Path(f"{base}.{suffix}").read_bytes())
 
 
+def is_integer(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def check_spike_payload(output, duration):
     context = f"{output['id']}: evaluation spike payload"
     ticks = output.get("spike_ticks")
     require(isinstance(ticks, list), f"{context}: expected a tick list")
-    require(all(type(tick) is int and 0 <= tick < duration for tick in ticks),
+    require(all(is_integer(tick) and 0 <= tick < duration for tick in ticks),
             f"{context}: invalid spike tick")
     count = len(ticks)
     require(len(set(ticks)) == count, f"{context}: duplicate spike tick")
-    require(type(output.get("ticks")) is int and output["ticks"] == duration,
+    require(is_integer(output.get("ticks")) and output["ticks"] == duration,
             f"{context}: incorrect duration")
-    require(type(output.get("spike_count")) is int and output["spike_count"] == count,
+    require(is_integer(output.get("spike_count")) and output["spike_count"] == count,
             f"{context}: inconsistent spike count")
     require(output.get("silent") is (count == 0) and
             output.get("saturated") is (count == duration), f"{context}: inconsistent flags")
+
+
+def check_evaluation(outputs, evaluation, base, duration):
+    require([(o["id"], o["split"], o["label"], o["input_count"]) for o in outputs] ==
+            evaluation,
+            f"{base}: evaluation examples")
+    for output in outputs:
+        check_spike_payload(output, duration)
 
 
 def validate(row, replay, assignment, markers):
@@ -40,11 +52,7 @@ def validate(row, replay, assignment, markers):
     outputs = row["outputs"] if untrained else row["outputs"][len(train):]
     require(row["pin"] == pin and row["plan"] == plan, f"{base}: replay input mismatch")
     require(row["training_ids"] == [s["id"] for s in train], f"{base}: train IDs")
-    require([(o["id"], o["split"], o["label"], o["input_count"]) for o in outputs] ==
-            evaluation,
-            f"{base}: evaluation examples")
-    for output in outputs:
-        check_spike_payload(output, pin["ticks"])
+    check_evaluation(outputs, evaluation, base, pin["ticks"])
     require(row["frozen_state_preserved"] and
             row["frozen_ticks_checked"] == len(evaluation) * pin["ticks"],
             f"{base}: frozen-state drift or incomplete check")
@@ -84,7 +92,7 @@ def replay_assignment(row, assignments):
         require("assignment_index" not in row, "named condition has an assignment index")
         return condition, None
     index = row.get("assignment_index")
-    require(isinstance(index, int) and not isinstance(index, bool),
+    require(is_integer(index),
             "permutation requires an integer assignment index")
     require(0 <= index < len(assignments), "permutation assignment index out of range")
     return index, assignments[index]

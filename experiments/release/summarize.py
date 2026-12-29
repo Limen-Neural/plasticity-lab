@@ -11,10 +11,25 @@ VERSIONS = ("published", "candidate")
 PASSES = list(product(range(1, 21), ("warmup", "sample")))
 
 
+def duration_ms(row, line):
+    raw = row.get("cpu_ns")
+    try:
+        ns = int(raw)
+    except (TypeError, ValueError):
+        ns = None
+    # The Rust consumer writes Duration::as_nanos() as a u128.
+    if ns is None or not 0 < ns < 2**128:
+        raise ValueError(
+            f"CSV line {line} ({row['version']}, pair {row['pair']}, {row['pass']}): "
+            f"expected a positive integer cpu_ns, got {raw!r}"
+        )
+    return ns / 1e6
+
+
 def quartiles(rows):
     if [(int(r["pair"]), r["pass"]) for r in rows] != PASSES:
         raise ValueError("incomplete or duplicated pairs")
-    ms = [int(r["cpu_ns"]) / 1e6 for r in rows if r["pass"] == "sample"]
+    ms = [r["cpu_ms"] for r in rows if r["pass"] == "sample"]
     return quantiles(ms, n=4, method="inclusive")
 
 
@@ -34,11 +49,15 @@ def compare(workload, phase, rows):
 
 def summarize(rows):
     groups = defaultdict(list)
-    for row in rows:
+    for line, row in enumerate(rows, start=2):
+        row["cpu_ms"] = duration_ms(row, line)
         groups[row["workload"], row["phase"]].append(row)
     for workload, phase in product(("synthetic", "synfire"), ("train", "frozen")):
         compare(workload, phase, groups[workload, phase])
 
 
 if __name__ == "__main__":
-    summarize(csv.DictReader(sys.stdin))
+    try:
+        summarize(csv.DictReader(sys.stdin))
+    except ValueError as error:
+        sys.exit(f"Invalid benchmark CSV: {error}")

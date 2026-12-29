@@ -94,7 +94,9 @@ From the checkout containing the harness, use the recorded candidate source
 record its SHA separately; a path dependency's lock entry does not pin source.
 Use an available logical CPU and a new output filename. Only the initial Cargo
 fetch needs registry access. The [summary](../../experiments/release/summarize.py)
-rejects mismatched step or spike counts rather than comparing unequal work.
+requires positive integer `cpu_ns` values for every sample and warm-up before
+printing results. It rejects mismatched step or spike counts rather than
+comparing unequal work.
 The [original run](https://github.com/Limen-Neural/plasticity-lab/tree/98eb3ab5bfa76c3e3167300237dfc7ad9177868e/experiments/release)
 predates the split between the shell driver and CSV analysis.
 

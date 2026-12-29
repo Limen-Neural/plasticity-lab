@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Check assignment identity before a replay can contribute to the null."""
 
+import gzip
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
-from replay_validation import replay_assignment, validate
+from replay_validation import replay_assignment, validate, verified_rows
 
 
 class AssignmentIdentityTests(unittest.TestCase):
@@ -40,3 +44,55 @@ class SeedIdentityTests(unittest.TestCase):
             with self.subTest(alias=alias), self.assertRaisesRegex(ValueError, "canonical seed"):
                 validate(row | {"seed": alias, "initial_state_sha256": "different"},
                          inputs, None, markers)
+
+
+class SpikePayloadTests(unittest.TestCase):
+    def test_verified_rows_rejects_malformed_evaluation_payload(self):
+        plan = {"seeds": ["7"]}
+        pin = {"ticks": 1}
+        negative = {
+            "id": "negative", "split": "held_out", "label": 0, "input_count": 1,
+            "ticks": 1, "spike_ticks": [0], "spike_count": 1,
+            "silent": False, "saturated": True,
+        }
+        positive = negative | {
+            "id": "positive", "label": 1, "spike_ticks": [], "spike_count": 0,
+            "silent": True, "saturated": False,
+        }
+        inputs = ([], [("negative", "held_out", 0, 1), ("positive", "held_out", 1, 1)],
+                  "fixture", plan, pin)
+        row = {
+            "condition": "untrained", "seed": "7", "pin": pin, "plan": plan,
+            "training_ids": [], "frozen_state_preserved": True,
+            "frozen_ticks_checked": 2, "reward_schedule": [],
+            "initial_state_sha256": "initial", "evaluation_seed": "7",
+            "evaluation_rng_after": "after",
+        }
+        cases = (
+            {"spike_count": 2},
+            {"spike_ticks": [0, 0], "spike_count": 2},
+            {"spike_ticks": [1]},
+            {"spike_ticks": [-1]},
+            {"spike_ticks": [True]},
+            {"spike_ticks": None},
+            {"spike_count": False},
+            {"silent": False},
+            {"saturated": True},
+            {"ticks": 2},
+        )
+        with tempfile.TemporaryDirectory() as scratch:
+            base = Path(scratch) / "fixture"
+            path = Path(f"{base}.replay.jsonl.gz")
+
+            def write(output):
+                with gzip.open(path, "wt") as stream:
+                    json.dump(row | {"outputs": [negative, output]}, stream)
+
+            write(positive)
+            self.assertEqual(next(verified_rows(base, [], inputs))[2]["outputs"],
+                             [negative, positive])
+            for change in cases:
+                with self.subTest(change=change):
+                    write(positive | change)
+                    with self.assertRaisesRegex(ValueError, "positive: evaluation spike payload"):
+                        next(verified_rows(base, [], inputs))

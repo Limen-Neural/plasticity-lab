@@ -15,6 +15,22 @@ def load(base, suffix):
     return json.loads(Path(f"{base}.{suffix}").read_bytes())
 
 
+def check_spike_payload(output, duration):
+    context = f"{output['id']}: evaluation spike payload"
+    ticks = output.get("spike_ticks")
+    require(isinstance(ticks, list), f"{context}: expected a tick list")
+    require(all(type(tick) is int and 0 <= tick < duration for tick in ticks),
+            f"{context}: invalid spike tick")
+    count = len(ticks)
+    require(len(set(ticks)) == count, f"{context}: duplicate spike tick")
+    require(type(output.get("ticks")) is int and output["ticks"] == duration,
+            f"{context}: incorrect duration")
+    require(type(output.get("spike_count")) is int and output["spike_count"] == count,
+            f"{context}: inconsistent spike count")
+    require(output.get("silent") is (count == 0) and
+            output.get("saturated") is (count == duration), f"{context}: inconsistent flags")
+
+
 def validate(row, replay, assignment, markers):
     train, evaluation, base, plan, pin = replay
     raw_seed = row.get("seed")
@@ -27,6 +43,8 @@ def validate(row, replay, assignment, markers):
     require([(o["id"], o["split"], o["label"], o["input_count"]) for o in outputs] ==
             evaluation,
             f"{base}: evaluation examples")
+    for output in outputs:
+        check_spike_payload(output, pin["ticks"])
     require(row["frozen_state_preserved"] and
             row["frozen_ticks_checked"] == len(evaluation) * pin["ticks"],
             f"{base}: frozen-state drift or incomplete check")

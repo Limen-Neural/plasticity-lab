@@ -8,7 +8,7 @@ from pathlib import Path
 from struct import pack, unpack
 
 
-from reward_schedule import check_schedule, require
+from reward_schedule import check_locked_shuffle, check_schedule, require
 
 
 def load(base, suffix):
@@ -43,13 +43,23 @@ def check_evaluation(outputs, evaluation, base, duration):
         check_spike_payload(output, duration)
 
 
+def evaluation_outputs(row, train):
+    outputs = row["outputs"]
+    if row["condition"] == "untrained":
+        return outputs
+    prefix = outputs[:len(train)]
+    require([(o["id"], o["split"]) for o in prefix] ==
+            [(sample["id"], "train") for sample in train], "incorrect training output IDs or splits")
+    return outputs[len(train):]
+
+
 def validate(row, replay, assignment, markers):
     train, evaluation, base, plan, pin = replay
     raw_seed = row.get("seed")
     require(raw_seed in plan["seeds"], f"{base}: expected canonical seed from plan")
     seed = int(raw_seed)
     untrained = row["condition"] == "untrained"
-    outputs = row["outputs"] if untrained else row["outputs"][len(train):]
+    outputs = evaluation_outputs(row, train)
     require(row["pin"] == pin and row["plan"] == plan, f"{base}: replay input mismatch")
     require(row["training_ids"] == [s["id"] for s in train], f"{base}: train IDs")
     check_evaluation(outputs, evaluation, base, pin["ticks"])
@@ -64,6 +74,7 @@ def validate(row, replay, assignment, markers):
         marker = (seed, key)
         require(value == markers.setdefault(marker, value), f"{base}: RNG or initialization mismatch")
     check_schedule(row, train, assignment, (plan, pin["ticks"]))
+    check_locked_shuffle(row, base)
     return seed
 
 

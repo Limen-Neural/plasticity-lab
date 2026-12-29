@@ -1,9 +1,26 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Validate payouts against the locked reward assignments and anchors."""
 
+import json
+from pathlib import Path
+
+
+# Reward signs in training order from the checksum-verified locked replay files.
+SHUFFLE_SCHEDULES = json.loads(Path(__file__).with_name("shuffle_schedules.json").read_text())
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def check_locked_shuffle(row, base):
+    if row["condition"] != "shuffled":
+        return
+    signs = SHUFFLE_SCHEDULES.get(Path(base).name, {}).get(row["seed"], "")
+    expected = [{"+": 1, "-": -1}[sign] for sign in signs]
+    actual = [event["reward"] for event in row["reward_schedule"]]
+    require(bool(expected) and actual == expected, "shuffled schedule differs from locked replay")
 
 
 def check_schedule(row, train, assignment, timing):

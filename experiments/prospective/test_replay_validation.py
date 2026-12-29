@@ -96,3 +96,34 @@ class SpikePayloadTests(unittest.TestCase):
                     write(positive | change)
                     with self.assertRaisesRegex(ValueError, "positive: evaluation spike payload"):
                         next(verified_rows(base, [], inputs))
+
+
+class LockedReplayTests(unittest.TestCase):
+    def test_shuffle_rejects_an_alternative_balanced_schedule(self):
+        from reward_schedule import check_locked_shuffle, check_rewards, SHUFFLE_SCHEDULES
+
+        base, seed = "ring-forward", "7"
+        signs = SHUFFLE_SCHEDULES[base][seed]
+        expected = [1 if sign == "+" else -1 for sign in signs]
+        train = [{"label": label} for label in (0, 1, 0, 1)]
+        for rewards in (expected, [-reward for reward in expected]):
+            schedule = [{"reward": reward} for reward in rewards]
+            row = {"condition": "shuffled", "seed": seed, "reward_schedule": schedule}
+            check_rewards("shuffled", schedule, train, None)
+            if rewards == expected:
+                check_locked_shuffle(row, base)
+            else:
+                with self.assertRaisesRegex(ValueError, "differs from locked replay"):
+                    check_locked_shuffle(row, base)
+
+    def test_training_output_cannot_be_relabelled_as_held_out(self):
+        from replay_validation import evaluation_outputs
+
+        train = [{"id": "training"}]
+        prefix = {"id": "training", "split": "train"}
+        held = {"id": "evaluation", "split": "held_out"}
+        row = {"condition": "aligned", "outputs": [prefix, held]}
+        self.assertEqual(evaluation_outputs(row, train), [held])
+        row["outputs"][0] = prefix | {"split": "held_out", "label": 9}
+        with self.assertRaisesRegex(ValueError, "training output IDs or splits"):
+            evaluation_outputs(row, train)

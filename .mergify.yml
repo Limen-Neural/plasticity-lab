@@ -1,11 +1,7 @@
 # Sprint pilot: opt-in after exact-head review, all substantive checks and owner gates.
-# Remove mergify-ready before pushing new changes; re-qualify each new head.
+# Manual enqueue after exact-head qualification. A subsequent push dequeues; re-qualify before requeueing.
 merge_protections_settings:
   post_comment: false
-  auto_merge_conditions:
-    - base = main
-    - label = mergify-ready
-    - -draft
 merge_protections:
   - name: reviewed-and-validated
     if:

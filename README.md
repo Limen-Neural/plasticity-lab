@@ -8,6 +8,7 @@
 [![CodeScene Average Code Health](https://codescene.io/projects/85251/status-badges/average-code-health?component-name=Plasticity-lab)](https://codescene.io/projects/85251/architecture/biomarkers?component=Plasticity-lab)
 [![SonarCloud Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=Limen-Neural_plasticity-lab&metric=alert_status)](https://sonarcloud.io/dashboard?id=Limen-Neural_plasticity-lab)
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/09d0d99d5e71485bae317ba092e99701)](https://app.codacy.com/gh/Limen-Neural/plasticity-lab/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
+[![CodeFactor grade](https://www.codefactor.io/repository/github/limen-neural/plasticity-lab/badge)](https://www.codefactor.io/repository/github/limen-neural/plasticity-lab)
 [![Qlty maintainability](https://qlty.sh/gh/Limen-Neural/projects/plasticity-lab/maintainability.svg)](https://qlty.sh/gh/Limen-Neural/projects/plasticity-lab)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](https://opensource.org/licenses/MIT)
 

@@ -356,3 +356,29 @@ fn rejects_excessive_trial_duration_before_writing_results() {
         assert!(output.is_empty());
     }
 }
+
+#[test]
+fn explicit_assignments_preserve_aligned_replay_and_reject_unbalanced_input() {
+    let data = Dataset::load(
+        include_bytes!("../../fixtures/external/synfire.pin.json"),
+        include_bytes!("../../fixtures/external/synfire.json"),
+    )
+    .unwrap();
+    let plan = Plan::parse(include_bytes!("../synfire/plan.json")).unwrap();
+    let mut output = Vec::new();
+    let error = runner::run_assignments(&data, &plan, &[vec![1.0; 4]], &mut output).unwrap_err();
+    assert!(error.to_string().contains("balanced"));
+    assert!(output.is_empty());
+
+    runner::run_assignments(&data, &plan, &[vec![-1.0, 1.0, -1.0, 1.0]], &mut output).unwrap();
+    let rows = records(&output);
+    assert_eq!(rows.len(), 8 * 5);
+    for rows in rows.as_chunks::<8>().0 {
+        let mut explicit = rows[7].clone();
+        assert_eq!(explicit["condition"], "permutation");
+        assert_eq!(explicit["assignment_index"], 0);
+        explicit.as_object_mut().unwrap().remove("assignment_index");
+        explicit["condition"] = json!("aligned");
+        assert_eq!(explicit, rows[1]);
+    }
+}

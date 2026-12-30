@@ -14,7 +14,7 @@ use std::{
     path::PathBuf,
 };
 
-const USAGE: &str = "usage: offline-replay PLAN.json TRACE.json";
+const USAGE: &str = "usage: offline-replay PLAN.json TRACE.json [ASSIGNMENTS.json]";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     run_cli(
@@ -32,8 +32,15 @@ fn run_cli(
         output.flush()?;
         return Ok(());
     }
-    let (plan, dataset) = load_inputs(args.finish().into_iter().map(PathBuf::from).collect())?;
-    runner::run(&dataset, &plan, &mut output)?;
+    let mut paths: Vec<_> = args.finish().into_iter().map(PathBuf::from).collect();
+    let assignments = if paths.len() == 3 {
+        let path = paths.pop().expect("third argument");
+        serde_json::from_slice(&fs::read(path)?)?
+    } else {
+        Vec::new()
+    };
+    let (plan, dataset) = load_inputs(paths)?;
+    runner::run_assignments(&dataset, &plan, &assignments, &mut output)?;
     output.flush()?;
     Ok(())
 }

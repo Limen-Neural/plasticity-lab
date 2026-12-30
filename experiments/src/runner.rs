@@ -230,7 +230,7 @@ fn train_trials<'a>(
     session: &mut Session<'_>,
     training: &[Trial<'a>],
     condition: Condition,
-    seed: u64,
+    values: &[f32],
 ) -> Result<(Vec<Output<'a>>, Vec<serde_json::Value>)> {
     let mut outputs = Vec::new();
     let mut schedule = Vec::new();
@@ -241,7 +241,7 @@ fn train_trials<'a>(
     if condition == Condition::Shifted {
         delay -= session.plan.shift_ticks;
     }
-    for (trial, reward) in training.iter().zip(rewards(training, condition, seed)) {
+    for (trial, &reward) in training.iter().zip(values) {
         let payout = trial.anchor + delay;
         outputs.push(session.train(trial.sample, reward, payout)?);
         schedule.push(json!({"id":trial.sample.id,"tick":payout,"reward":reward}));
@@ -249,16 +249,34 @@ fn train_trials<'a>(
     Ok((outputs, schedule))
 }
 
+struct ReplayCondition<'a> {
+    seed: u64,
+    condition: Condition,
+    assignment: Option<(usize, &'a [f32])>,
+}
+
 fn record(
     data: &Dataset,
     training: &[Trial<'_>],
     plan: &Plan,
-    (seed, condition): (u64, Condition),
+    replay: ReplayCondition<'_>,
 ) -> Result<serde_json::Value> {
+    let ReplayCondition {
+        seed,
+        condition,
+        assignment,
+    } = replay;
     let mut session = Session::new(data.pin.channels, plan, seed, condition);
     let initial = session.net.neurons[0].weights.clone();
     let initial_state = format!("{:x}", Sha256::digest(serde_json::to_vec(&session.net)?));
-    let (mut outputs, schedule) = train_trials(&mut session, training, condition, seed)?;
+    let generated;
+    let values = if let Some((_, values)) = assignment {
+        values
+    } else {
+        generated = rewards(training, condition, seed);
+        &generated
+    };
+    let (mut outputs, schedule) = train_trials(&mut session, training, condition, values)?;
     let training_rng_after = session.rng.random::<u64>();
     let weights = &session.net.neurons[0].weights;
     let delta: f64 = initial
@@ -275,7 +293,7 @@ fn record(
     for sample in data.samples.iter().filter(|s| s.split != Split::Train) {
         outputs.push(session.evaluate(sample, &frozen)?);
     }
-    Ok(json!({
+    let mut row = json!({
         "schema":"plasticity-lab.replay.v1", "pin":data.pin, "plan":plan,
         "seed":seed.to_string(), "evaluation_seed":evaluation_seed.to_string(), "condition":condition,
         "initial_state_sha256":initial_state,
@@ -286,12 +304,27 @@ fn record(
         "frozen_ticks_checked": session.frozen_ticks_checked,
         "frozen_state_preserved": session.frozen_ticks_checked > 0 && plasticity_bits(&session.net) == frozen,
         "outputs":outputs,
-    }))
+    });
+    if let Some((index, _)) = assignment {
+        row["condition"] = json!("permutation");
+        row["assignment_index"] = json!(index);
+    }
+    Ok(row)
 }
 
 const MAX_TRIAL_TICKS: usize = 4096;
 
+#[cfg(test)]
 pub fn run(data: &Dataset, plan: &Plan, writer: &mut impl Write) -> Result<()> {
+    run_assignments(data, plan, &[], writer)
+}
+
+pub fn run_assignments(
+    data: &Dataset,
+    plan: &Plan,
+    assignments: &[Vec<f32>],
+    writer: &mut impl Write,
+) -> Result<()> {
     data.pin
         .ticks
         .checked_add(plan.delay_ticks)
@@ -299,14 +332,48 @@ pub fn run(data: &Dataset, plan: &Plan, writer: &mut impl Write) -> Result<()> {
         .filter(|&ticks| ticks <= MAX_TRIAL_TICKS)
         .ok_or("training trial exceeds 4096 ticks")?;
     let training = trials(data, plan)?;
+    validate_assignments(assignments, training.len())?;
     for &seed in &plan.seeds {
-        for condition in CONDITIONS {
-            serde_json::to_writer(
-                &mut *writer,
-                &record(data, &training, plan, (seed, condition))?,
-            )?;
-            writeln!(writer)?;
+        write_seed((data, plan), &training, (seed, assignments), writer)?;
+    }
+    Ok(())
+}
+
+fn validate_assignments(assignments: &[Vec<f32>], count: usize) -> Result<()> {
+    for assignment in assignments {
+        let positive = assignment.iter().filter(|&&value| value == 1.0).count();
+        let negative = assignment.iter().filter(|&&value| value == -1.0).count();
+        if (assignment.len(), positive + negative, positive) != (count, count, negative) {
+            return Err("expected one balanced ±1 assignment per training sequence".into());
         }
+    }
+    Ok(())
+}
+
+fn write_seed(
+    (data, plan): (&Dataset, &Plan),
+    training: &[Trial<'_>],
+    (seed, assignments): (u64, &[Vec<f32>]),
+    writer: &mut impl Write,
+) -> Result<()> {
+    let controls = CONDITIONS.into_iter().map(|condition| (condition, None));
+    let permutations = assignments
+        .iter()
+        .enumerate()
+        .map(|(index, values)| (Condition::Aligned, Some((index, values.as_slice()))));
+    for (condition, assignment) in controls.chain(permutations) {
+        let row = record(
+            data,
+            training,
+            plan,
+            ReplayCondition {
+                seed,
+                condition,
+                assignment,
+            },
+        )?;
+        serde_json::to_writer(&mut *writer, &row)?;
+        writeln!(writer)?;
     }
     Ok(())
 }
